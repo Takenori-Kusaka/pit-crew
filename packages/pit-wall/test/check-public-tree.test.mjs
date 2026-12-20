@@ -54,3 +54,11 @@ test('the token file is searched for by value; without collected identifiers the
   assert.match(run(r, 'HEAD').stderr, /is missing/);
   assert.notEqual(run(r, '--no-identifiers', 'no-such-tree').status, 0);
 });
+
+test('the whole tree is checked from a subdirectory too; outside a repository nothing is claimed', { skip }, () => {
+  const r = repo({ 'runs/old/key.txt': secrets['runs/old/key.txt'], 'packages/a.md': 'hello' });
+  assert.equal(run({ ...r, d: join(r.d, 'packages') }, '--no-identifiers', 'HEAD').status, 1);
+  const out = run({ d: mkdtempSync(join(tmpdir(), 'pw-none-')), home: r.home }, '--no-identifiers', 'HEAD');
+  assert.match(out.stderr, /nothing was checked/);
+  assert.notEqual(out.status, 0);
+});

@@ -190,3 +190,14 @@ test('--public reports a subject line its own file already had at the base; only
   assert.equal(gone.status, 1);
   assert.match(gone.stdout, /base commit f+ is not in this repository; cannot check/);
 });
+
+test('a subject line is found in the forms search results and cut-off records give it', () => {
+  const L = '  const total = addPoints(user.points, bonus.points);', W = 'expect(result.totalPoints).toBe(1200);';
+  const keys = new Set([lineKey(L), lineKey(W)]);
+  const n = (t) => findHits(t, keys).length;
+  for (const t of [`src/a.ts:12:${L}`, `src/a.ts:12:3:${L}`, `src/a.ts-12-${L}`, `12\t+${L}`, `+12\t${L}`, JSON.stringify({ out: `x\nsrc/a.ts:12:${L}` }),
+    JSON.stringify({ o: `a\n${L}\nmore` }).slice(0, -6), JSON.stringify({ o: W }), `quoted: ${JSON.stringify(L)}`]) assert.equal(n(t), 1, t);
+  // pointers stay allowed even when the subject has the same text as a line
+  const P = ['src/routes/(parent)/admin/[id]/points/+page.svelte', '0123456789abcdef0123456789abcdef01234567'];
+  assert.equal(findHits(JSON.stringify(P), new Set(P.map(lineKey))).length, 0);
+});

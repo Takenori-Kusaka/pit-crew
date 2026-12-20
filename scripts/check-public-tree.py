@@ -27,6 +27,11 @@ GQ = r'^subjects/ganbari-quest-v0(-full)?/(?!SOURCE\.md$)|^experiments/live/out/
 def run(*a, inp=None):
     return subprocess.run(['git', *a], input=inp, capture_output=True)
 
+# The whole tree is checked wherever the command is started: git grep and ls-tree look only below the current directory.
+top = run('rev-parse', '--show-toplevel')
+if top.returncode: sys.exit('not in a git repository: nothing was checked')
+os.chdir(top.stdout.decode('utf-8', 'replace').strip())
+
 if '--collect' in sys.argv:
     commit = sys.argv[sys.argv.index('--collect') + 1]
     want = []

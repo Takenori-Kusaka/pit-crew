@@ -16,7 +16,8 @@
 // a subject line that sat in, say, runs/ before the base commit is reported, not excused (Issue #69).
 //
 // A line is compared in every form a record can give it (lineForms): as written; without a diff
-// marker (+, -) or the line number a file viewer puts in front; and, inside a JSON string, after
+// marker (+, -), the line number a file viewer puts in front or the `path:12:` of a search result,
+// in any combination; and, inside a JSON string (also one that is cut off), after
 // decoding (a transcript holds a whole file as one JSON string with escaped line ends). A file too
 // large to compare stops the check: "not read" is not "nothing found".
 //
@@ -34,22 +35,24 @@ export function lineKey(line) {
   const s = String(line).replace(/\s+/g, '');
   return s.length >= MIN_CHARS ? createHash('sha256').update(s).digest('hex').slice(0, 20) : null;
 }
-// The texts one physical line can stand for. `json`: the file is JSON / JSONL, so every string on the
-// line is decoded; elsewhere only a string with an escaped line end is (a record quoted in a text).
-// A decoded one-word string (a path, an id, a hash) is a pointer, which a tracked file may hold.
-const PREFIXES = [/^\s?[+-]/, /^\s?[+-]{2}/, /^\s*\d+(?:\t|\u2192|[:-])/];
-const POINTER = /^\S*$/;
-const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
-export function lineForms(line, { json = false, depth = 0 } = {}) {
-  const out = [line];
-  for (const p of PREFIXES) if (p.test(line)) out.push(line.replace(p, ''));
+// The texts one physical line can stand for. Every JSON string on the line is decoded, in any file (a record
+// can be quoted in a text). A decoded path, id or hash is a pointer, which a tracked file may hold; a statement
+// without a space (`expect(a.b).toBe(1);`) is not a pointer.
+const PREFIXES = [/^\s?[+-]/, /^\s*\d+(?:\t|\u2192|[:-])/, /^\s*[^\s:"]*\.\w+(?::\d+:(?:\d+:)?|-\d+-)/];
+const POINTER = /^(?:[\w.:@#+-]*|[\w.:@#+~%?&=()[\]$,*{}-]*\/(?!\S*\)\.)[^\s;]*)$/;
+const JSON_STRING = /"(?:[^"\\]|\\.)*(?:"|\\?$)/g;
+const unprefixed = (line, depth = 3) => [line, ...(depth ? PREFIXES.filter((p) => p.test(line)).flatMap((p) => unprefixed(line.replace(p, ''), depth - 1)) : [])];
+// a string whose end is missing (a record cut to a length) is closed where it stops, without a half escape
+const closed = (m) => (/^"(?:[^"\\]|\\.)*"$/.test(m) ? m : `${m.replace(/\\(?:u[0-9a-fA-F]{0,3})?$/, '')}"`);
+export function lineForms(line, { depth = 0 } = {}) {
+  const out = [...new Set(unprefixed(line))];
   if (depth >= 3 || line.length < MIN_CHARS || !line.includes('"')) return out;
   for (const m of line.match(JSON_STRING) ?? []) {
-    if (m.length < MIN_CHARS || (!json && !/\\n/.test(m))) continue;
+    if (m.length < MIN_CHARS) continue;
     let text;
-    try { text = JSON.parse(m); } catch { continue; } // not a JSON string (e.g. a regular expression in source)
+    try { text = JSON.parse(closed(m)); } catch { continue; } // not a JSON string (e.g. a regular expression in source)
     if (POINTER.test(text)) continue;
-    for (const l of text.split('\n')) out.push(...lineForms(l, { json, depth: depth + 1 }));
+    for (const l of text.split('\n')) out.push(...lineForms(l, { depth: depth + 1 }));
   }
   return out;
 }
@@ -93,7 +96,7 @@ export function readBlobs(gitDir, treeishes) {
 // The keys of every form of every line (this repository's own lines, compared with findHits' forms).
 export function formKeysOf(text) {
   const out = new Set();
-  for (const l of String(text).split('\n')) for (const f of lineForms(l, { json: true })) { const k = lineKey(f); if (k) out.add(k); }
+  for (const l of String(text).split('\n')) for (const f of lineForms(l)) { const k = lineKey(f); if (k) out.add(k); }
   return out;
 }
 
@@ -169,11 +172,11 @@ export function subjectHashes({ subject, commits, texts = null, cache = null }) 
 
 // Lines of `text` whose hash is the subject's and is neither known before nor allowed.
 // One physical line can give several hits (a JSONL line holds a whole file); each key counts once per line.
-export function findHits(text, subjectKeys, { known = new Set(), allow = new Set(), json = false } = {}) {
+export function findHits(text, subjectKeys, { known = new Set(), allow = new Set() } = {}) {
   const hits = [];
   String(text).split('\n').forEach((l, i) => {
     const seen = new Set();
-    for (const form of lineForms(l, { json })) {
+    for (const form of lineForms(l)) {
       const k = lineKey(form);
       if (!k || seen.has(k)) continue;
       seen.add(k);
@@ -225,7 +228,7 @@ export function scanRepo({ repo, subjectKeys, base, all = false, publicScan = fa
     // In a file that existed at the base, only the lines added since are this change's doing.
     let own = known;
     if (before.has(f)) own = new Set([...known, ...formKeysOf(before.get(f))]);
-    for (const h of findHits(body.toString('utf8'), subjectKeys, { known: own, allow, json: /\.(json|jsonl|ndjson)$/i.test(f) })) hits.push({ path: f, ...h });
+    for (const h of findHits(body.toString('utf8'), subjectKeys, { known: own, allow })) hits.push({ path: f, ...h });
   }
   return { files: files.length, scanned, hits, tooLarge, binary };
 }
