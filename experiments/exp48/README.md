@@ -17,10 +17,11 @@ Before every commit and before `publish-snapshot`:
 
 ```
 node packages/pit-wall/src/gates.mjs no-gq-content          # files changed since the base commit
-node packages/pit-wall/src/gates.mjs no-gq-content --all    # every tracked file (slow: ~200k files)
+node packages/pit-wall/src/gates.mjs no-gq-content --public # before a push to the public repository: every tracked file, and a line is excused only by this repository's own directories at the base
+python scripts/check-public-tree.py                         # keys, tokens, identifiers, session files in the whole tree (prints paths only)
 ```
 
-It compares every line of 30 or more non-blank characters with the subject's lines (hashed from the clone and from `local/exp48-gq/tasks/`). It fails closed: without the clone it stops. Settings and the reviewed allow list (hashes only): `no-gq-content.json`.
+It compares every line of 30 or more non-blank characters with the subject's lines (hashed from the clone and from `local/exp48-gq/tasks/`). A line is also compared without a diff marker or a viewer's line number, and decoded when it sits in a JSON string (`--all` is the older scan of every tracked file, which also excuses a line its own file had at the base). It fails closed: without the clone, or with a file too large to compare, it stops. Settings and the reviewed allow list (hashes only): `no-gq-content.json`.
 
 ## How to materialise
 
