@@ -207,12 +207,12 @@ else if (cmd === 'calibrate') {
     const [suitePath, ...resultPaths] = positional;
     const suite = loadSuite(suitePath);
     const sources = resultPaths.map((p) => { const d = JSON.parse(readFileSync(p, 'utf8')); return { path: p, runner: d.runner, records: d.records }; });
-    const items = calibrate.sampleItems(sources, suite, { n: Number(opt(a, 'n', 30)), seed: Number(opt(a, 'seed', 7)) });
+    const items = calibrate.sampleItems(sources, suite, { n: Number(opt(a, 'n', 30)), seed: Number(opt(a, 'seed', 7)), randomShare: Number(opt(a, 'random-share', 0.5)) });
     const out = opt(a, 'out');
     mkdirSync(out, { recursive: true });
     for (const it of items) it.key.results = it.key.results.replaceAll('\\', '/');
     writeFileSync(join(out, 'items.json'), JSON.stringify(items, null, 2) + '\n');
-    process.stdout.write(`${items.length} items (${items.filter((i) => i.disagree).length} with judge disagreement) -> ${join(out, 'items.json')}\n`);
+    process.stdout.write(`${items.length} items (${items.filter((i) => i.drawn === 'random').length} random, ${items.filter((i) => i.drawn === 'boosted').length} boosted; ${items.filter((i) => i.disagree).length} with judge disagreement) -> ${join(out, 'items.json')}\n`);
   } else if (sub === 'translate') {
     const p = join(a[0], 'items.json');
     const models = { translate: opt(a, 'model', 'sonnet'), check: opt(a, 'check-model', 'haiku') };
@@ -233,9 +233,9 @@ else if (cmd === 'calibrate') {
     const labels = existsSync(lp) ? JSON.parse(readFileSync(lp, 'utf8')) : {};
     const s = calibrate.score(items, labels);
     const f = (x) => (x == null ? '–' : x.toFixed(2));
-    process.stdout.write(`labelled ${s.labelled}/${s.total}, unsure: ${s.unsure.join(' ') || 'none'}, stale (made on other material, excluded): ${s.stale.join(' ') || 'none'}\n\n| judge | n | agreement | kappa | false pass | false fail |\n|---|---|---|---|---|---|\n`);
-    for (const r of s.rows) process.stdout.write(`| ${r.judge} | ${r.n} | ${f(r.agreement)} | ${f(r.kappa)} | ${r.falsePass.join(' ') || '–'} | ${r.falseFail.join(' ') || '–'} |\n`);
-  } else throw new Error('usage: pit-wall calibrate sample <suite.yaml> <results.json...> --out <dir> [--n 30] | translate <dir> [--model sonnet] | serve <dir> [--port 4319] | score <dir>');
+    process.stdout.write(`labelled ${s.labelled}/${s.total}, unsure: ${s.unsure.join(' ') || 'none'}, stale (made on other material, excluded): ${s.stale.join(' ') || 'none'}\n\nThe random and the boosted part are never pooled: only the random part speaks for all runs.\nTable = human/judge: pass/pass, pass/fail, fail/pass, fail/fail.\n\n| judge | part | arm | n | table | agreement | kappa | false pass | false fail |\n|---|---|---|---|---|---|---|---|---|\n`);
+    for (const r of s.rows) process.stdout.write(`| ${r.judge} | ${r.drawn} | ${r.arm ?? 'all'} | ${r.n} | ${Object.values(r.table).join(' / ')} | ${f(r.agreement)} | ${f(r.kappa)} | ${r.falsePass.join(' ') || '–'} | ${r.falseFail.join(' ') || '–'} |\n`);
+  } else throw new Error('usage: pit-wall calibrate sample <suite.yaml> <results.json...> --out <dir> [--n 30] [--random-share 0.5] | translate <dir> [--model sonnet] | serve <dir> [--port 4319] | score <dir>');
 }
 else if (cmd === 'controls') {
   // Regrade stored runs (state is stored on each record) and check the scripted controls.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blindView, japaneseShare, kappa, score, serve, shownDigest, translateItems } from '../src/calibrate/index.mjs';
+import { blindView, drawParts, japaneseShare, kappa, score, serve, shownDigest, translateItems } from '../src/calibrate/index.mjs';
 
 const item = (id, judges) => ({ id, key: { arm: 'secret-arm' }, judges, view: { case: 'c', reply: 'r', actions: [] } });
 const seen = (it, label) => ({ label, shown: shownDigest(it) });
@@ -76,4 +76,30 @@ test('translation: an untranslated reply is retried, a meaning error stays unver
   assert.deepEqual(b.ja.problems, ['negation flipped']);
   const good = (system, prompt, schema) => (schema.properties.translation ? { translation: 'まだ返信していません。' } : { faithful: true, problems: [] });
   assert.equal(translateItems([it], { call: good })[0].ja.status, 'verified');
+});
+
+// Issue #1: the boosted part is not evidence about the pool, and is never pooled with the random part.
+test('drawParts: the random part is a prefix of the random order and can hold a disagreement', () => {
+  const q = (...d) => d.map((disagree, i) => ({ i, disagree: !!disagree }));
+  const show = (xs) => xs.map((p) => `${p.i}${p.drawn[0]}`).join(' ');
+  assert.equal(show(drawParts(q(0, 1, 0, 0, 1, 1), 4)), '0r 1r 4b 5b');
+  assert.equal(show(drawParts(q(0, 0, 0, 0, 0, 1), 4)), '0r 1r 2r 5b'); // one disagreement: the rest is random
+  assert.equal(show(drawParts(q(0, 0, 0, 0), 3)), '0r 1r 2r');
+  assert.equal(show(drawParts(q(1, 0), 30)), '0r 1r'); // a pool smaller than n: everything, all random
+  assert.equal(show(drawParts(q(0, 1, 1, 1), 2, 1)), '0r 1r');
+});
+
+test('score: parts and arms have their own table and kappa; no row pools the parts', () => {
+  const mk = (id, drawn, arm, j) => ({ ...item(id, { j }), drawn, key: { arm } });
+  const items = [mk('a', 'random', 'x', true), mk('b', 'random', 'x', false), mk('c', 'random', 'y', true), mk('d', 'boosted', 'x', true), mk('e', 'boosted', 'y', false)];
+  const human = { a: 'pass', b: 'fail', c: 'fail', d: 'fail', e: 'pass' };
+  const s = score(items, Object.fromEntries(items.map((it) => [it.id, seen(it, human[it.id])])));
+  const at = (drawn, arm) => s.rows.find((r) => r.judge === 'j' && r.drawn === drawn && r.arm === arm);
+  assert.deepEqual(s.rows.map((r) => [r.drawn, r.arm, r.n]), [['random', null, 3], ['random', 'x', 2], ['random', 'y', 1], ['boosted', null, 2], ['boosted', 'x', 1], ['boosted', 'y', 1]]);
+  assert.deepEqual(at('random', null).table, { passPass: 1, passFail: 0, failPass: 1, failFail: 1 });
+  assert.equal(at('random', 'x').kappa, 1);
+  assert.deepEqual(at('random', 'y').falsePass, ['c']);
+  assert.equal(at('boosted', null).agreement, 0);
+  // A set sampled before the parts were recorded is named so, not counted as random.
+  assert.deepEqual([...new Set(score([item('z', { j: true })], {}).rows.map((r) => r.drawn))], ['not recorded']);
 });

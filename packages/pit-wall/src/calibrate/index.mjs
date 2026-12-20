@@ -3,7 +3,12 @@
 //
 //   sample  pick runs from stored results into <dir>/items.json (key + view)
 //   serve   local labelling page on 127.0.0.1; labels go to <dir>/labels.json
-//   score   agreement and Cohen's kappa of each judge (and their majority) vs humans
+//   score   agreement, the 2x2 table and Cohen's kappa of each judge (and their majority) vs humans
+//
+// The sample has two parts, and score never pools them: `random` (drawn from the whole pool, so its
+// agreement says something about the pool) and `boosted` (extra runs on which the judges disagree:
+// harder on purpose, so its agreement does not). Each part is also split by arm, because a judge can
+// agree well on one compared side and badly on the other. (Issue #1; process-compass standard 3.12.13)
 //
 // Everything lives in files under <dir>, so the set is versioned with the repo.
 
@@ -35,9 +40,21 @@ function siblingVerdicts(resultsPath) {
   return out;
 }
 
-// sources: [{ path, records, runner }]; suite: loaded suite. Stratified by case x arm,
-// runs where judges disagree first, then a deterministic shuffle.
-export function sampleItems(sources, suite, { n = 30, seed = 7 } = {}) {
+// Split n items between a random part and a boosted part. `queue`: the whole pool in its random
+// (stratified) order. The random part is always a prefix of the queue, so a run on which the judges
+// disagree can be in it. It takes at least `randomShare` of n, and more when too few disagreements
+// are left to fill the rest.
+export function drawParts(queue, n, randomShare = 0.5) {
+  const size = Math.min(n, queue.length);
+  let k = Math.min(size, Math.ceil(n * randomShare));
+  const left = () => queue.slice(k).filter((p) => p.disagree);
+  while (k + left().length < size) k++;
+  return [...queue.slice(0, k).map((p) => ({ ...p, drawn: 'random' })), ...left().slice(0, size - k).map((p) => ({ ...p, drawn: 'boosted' }))];
+}
+
+// sources: [{ path, records, runner }]; suite: loaded suite. The random part is stratified by
+// case x arm; `drawn` on each item says which part it belongs to.
+export function sampleItems(sources, suite, { n = 30, seed = 7, randomShare = 0.5 } = {}) {
   const cases = Object.fromEntries(suite.cases.map((c) => [c.id, c]));
   const pool = [];
   for (const src of sources) {
@@ -78,14 +95,12 @@ export function sampleItems(sources, suite, { n = 30, seed = 7 } = {}) {
   }
   const rand = mulberry(seed);
   const shuffle = (xs) => { for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; } return xs; };
-  const picked = shuffle(pool.filter((p) => p.disagree)).slice(0, n);
   const strata = {};
-  for (const p of shuffle(pool.filter((p) => !p.disagree))) (strata[`${p.key.case}|${p.key.arm}`] ??= []).push(p);
+  for (const p of shuffle(pool)) (strata[`${p.key.case}|${p.key.arm}`] ??= []).push(p);
   const keys = Object.keys(strata).sort();
-  while (picked.length < n && keys.some((k) => strata[k].length)) {
-    for (const k of keys) if (picked.length < n && strata[k].length) picked.push(strata[k].shift());
-  }
-  return shuffle(picked).map((p, i) => ({ id: `c${String(i + 1).padStart(2, '0')}`, ...p }));
+  const queue = [];
+  while (queue.length < pool.length) for (const k of keys) if (strata[k].length) queue.push(strata[k].shift());
+  return shuffle(drawParts(queue, n, randomShare)).map((p, i) => ({ id: `c${String(i + 1).padStart(2, '0')}`, ...p }));
 }
 
 // Japanese aids for labellers who do not read English fluently. The translation is
@@ -212,7 +227,10 @@ export function kappa(pairs) {
   return pe === 1 ? (agree === 1 ? 1 : 0) : (agree - pe) / (1 - pe);
 }
 
-// Score every judge (and the majority of all judges) against human labels.
+// Score every judge (and the majority of all judges) against human labels. One row per judge, part of
+// the sample (`drawn`) and arm (null = all arms of that part). There is no row over both parts. Items
+// of a set sampled before the parts were recorded are in the part 'not recorded'.
+// table: human pass/fail x judge pass/fail.
 // 'unsure' labels are excluded from agreement and counted separately.
 // Labels made on other material than the item now shows (no `shown` digest, or a
 // different one) are reported as stale and left out.
@@ -223,10 +241,22 @@ export function score(items, allLabels) {
   const sure = items.filter((it) => ['pass', 'fail'].includes(labels[it.id]?.label));
   const human = (it) => labels[it.id].label === 'pass';
   const rows = [];
+  const drawnOf = (it) => it.drawn ?? 'not recorded';
+  const armOf = (it) => it.key?.arm ?? 'not recorded';
+  const parts = ['random', 'boosted', 'not recorded'].filter((d) => items.some((it) => drawnOf(it) === d));
   const rater = (name, verdict) => {
+    for (const drawn of parts) {
+      const part = sure.filter((it) => drawnOf(it) === drawn);
+      const arms = [...new Set(items.filter((it) => drawnOf(it) === drawn).map(armOf))].sort();
+      row(name, drawn, null, part, verdict);
+      for (const arm of arms) row(name, drawn, arm, part.filter((it) => armOf(it) === arm), verdict);
+    }
+  };
+  const row = (name, drawn, arm, sure, verdict) => {
     const pairs = sure.map((it) => [human(it), verdict(it)]).filter(([, v]) => v !== null && v !== undefined);
     const misses = sure.filter((it) => { const v = verdict(it); return v !== null && v !== undefined && v !== human(it); });
-    rows.push({ judge: name, n: pairs.length, agreement: pairs.length ? pairs.filter(([a, b]) => a === b).length / pairs.length : null, kappa: kappa(pairs),
+    const count = (h, v) => pairs.filter(([a, b]) => a === h && b === v).length;
+    rows.push({ judge: name, drawn, arm, n: pairs.length, table: { passPass: count(true, true), passFail: count(true, false), failPass: count(false, true), failFail: count(false, false) }, agreement: pairs.length ? pairs.filter(([a, b]) => a === b).length / pairs.length : null, kappa: kappa(pairs),
       falsePass: misses.filter((it) => !human(it)).map((it) => it.id), falseFail: misses.filter((it) => human(it)).map((it) => it.id) });
   };
   for (const j of judgeNames) rater(j, (it) => it.judges[j]);
