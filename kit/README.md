@@ -15,3 +15,4 @@
 - 手順の定義は、測られるハーネスから独立したデータにする。採点器は手順の定義と、実行の記録（transcript）・終了状態だけを読み、ハーネスの文面を読まない（先例: SOPBench、ST-WebAgentBench、τ²-bench、agentevals。`docs/research/research-process-evidence-evaluation.md`）
 - 検出は、道具の呼び出しの事実と終了状態で書く。文章の言い回しでは判定しない
 - 進み具合は `node scripts/kit-check.mjs` で確かめる
+- スキルの静的な点検は `node packages/pit-wall/src/kit/skill-lint.mjs <スキルのディレクトリ>`。リンク切れ・行数（既定 500 行より多い）・説明文の有無を知らせる。点数は付けず、見つけても失敗にしない（Issue #6、所有者の決定 2026-12-20）
