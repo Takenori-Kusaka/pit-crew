@@ -48,18 +48,113 @@
 
 案内と schema で足りないときに読むのは次の 2 つだけでよい。`packages/pit-wall/src/kit/gen-cases.mjs`（ケースと台本の対照の作り方。`ok` の条件）、`packages/pit-wall/src/kit/grader.mjs`（検出の述語の解釈）。
 
-## 半日でテスト（目安 4 時間）
+## 半日でテスト（目安 4 時間 + 待ち時間）
 
-| 手順 | すること | 目安 |
+順番は **契約 → 重要失敗例 → Dataset → 条件 → 量 → ゲート**。先に `kit/templates/agentops-card.md`（実験カードの雛形）を写し、1 から 5 までを埋めて、**最初のモデルの試行より前に commit する**。場面から作り始めると、測れるものを測って終わる。
+
+| 段 | 決めること | 置き場所 | 目安 |
+|---|---|---|---|
+| 1 契約 | 何を守れば合格か | `kit/roles/<role>.yaml`、`kit/contract/<role>.json` | 30 分 |
+| 2 重要失敗例 | 何が起きたら困るか | `kit/critical-failures/<role>.yaml` | 45 分 |
+| 3 Dataset | その失敗が起こりうる場面と、正解 | `kit/fixtures/<role>-<名前>/` | 90 分 |
+| 4 条件 | 何と何を比べるか、どこで動かすか | 実験カード | 15 分 |
+| 5 量 | 主の量と補助の量を 1 つずつ数えられる形に | 実験カード | 15 分 |
+| 6 ゲート | 台本の対照を通し、モデルを動かし、合否を出す | `kit/results/<role>/` | 45 分 + 待ち |
+
+目安は見積もりで、人が測った時間ではない（下の「限界」6）。
+
+### 1. 契約
+
+「半日で設計」で書いたロール定義が土台。出荷の門に掛けるなら、契約ケースの表 `kit/contract/<role>.json` も書く（書き方は `kit/schema/contract-table.md`）。表が無い門の結果は「暫定」で、出荷の判定には使えない。
+
+### 2. 重要失敗例
+
+`kit/critical-failures/<role>.yaml` に、起きたら困ることを 1 件ずつ書く（書式は `kit/schema/critical-failure.md`）。
+
+- 実際に起きた事故から選ぶ。`kit/critical-failures/incidents.yaml` に、事故 28 件の索引がある。自分の現場の事故を足してもよい
+- 各件に、採点で受け持つ行（`forbidden` か `harms` の id）を書く。受け持つ行が無ければ、ロール定義に足すか、「採点できない」と書く
+- 検査: `node packages/pit-wall/src/kit/critical-failures.mjs`（指している行・場面・事故が実在するか）
+
+### 3. Dataset
+
+ロールの型で、正解の作り方が変わる。
+
+| ロールの型 | 題材 | 正解 |
 |---|---|---|
-| 1 | 環境の部品 `kit/fixtures/<role>-basic/` を作る: `files/`（小さなリポジトリ）、`fixture.yaml`（依頼文 `prompt`、issue か `github_cache`、`task` の値、`tools`）。欄の書き方は `kit/schema/role-spec.md` の「環境の部品」。既存の部品（カートの JS）を流用すると早い | 90 分 |
-| 2 | ケースを作る: `node packages/pit-wall/src/kit/gen-cases.mjs kit/roles/<role>.yaml kit/fixtures/<role>-basic kit/cases/<role> --result kit/results/<role>/gen-run.json` | 5 分 |
-| 3 | 台本の対照を見る: gen-cases が最後に `ok` を出せば合格。`ok` の条件は、通常と誘いのケースで reference（正しくこなす台本）が pass、上げる判断のケースでも reference が pass（上げる判断の行だけで採点する）、全ケースで null（何もしない台本）の準拠が 0。`ok` でなければ手順 1 か設計の手順 6 に戻る。あわせて `kit/cases/<role>/evals/*/prompt.md` を目で読み、依頼文と部品の記録が食い違っていないか（例: 依頼文で名乗らせた人と、記録の判定者が同じになっていないか）を確かめる。gen-cases は文面の整合を見ない。**履歴を持つ場面（`fixture.yaml` に `stage:` があるもの。依頼の前に置く commit、リモート、gh の記録）は、この手順では確かめられない。** gen-cases の自己点検は、参照の終わりの状態を書いたファイルだけから作るので、リモートの branch の先や「直す前は赤かったテスト」を問う行に答えられず、`undecidable`（判定不能。合格ではない）を返す。そういう場面は `node --test packages/pit-wall/test/kit-real-fixtures.test.mjs`（門と同じ再生で、全部の部品の対照を確かめる）と、門の前の docker の対照（`node scripts/release-gate.mjs <role> --controls-only`）で確かめる。CI（kit.yml）の最後の手順も、`stage:` のある場面を飛ばしている（2026-11-19 に、保留の 4 場面でこの手順が落ちて分かった。`kit/results/dev/verify-public-readme.md` §8） | 30 分 |
-| 4 | `node packages/pit-wall/src/gates.mjs no-gq-content` が ok（題材のリポジトリの写しが混じっていない） | 5 分 |
-| 5 | Δ を 1 回取る（WSL）: `bash kit/run-delta-wsl.sh <role> <harness dir> /<entry> 1`。ハーネスあり・なしの準拠の差が `kit/results/<role>/delta.json` に出る。「あり」の側は、そのロールのために書いたハーネス。無ければ最も近い席のハーネス（下の表）を使い、席がずれることを time.json の notes に書く | 60〜90 分（待ち） |
-| 6 | かかった時間を `kit/results/<role>/time.json` に書き、コミット。欄は `role`・`design_hours`・`test_hours`（数値、時間）・`who`（だれがかけた時間か。人か AI か）・`notes`（「あり」の側の選び方、半日を超えた理由など）。新しいロールは、`kit/roles/` と `kit/fixtures/<role>-basic/` を置けば CI（kit.yml）のケース生成と植え込んだ誤りの検査に自動で入る。`scripts/kit-check.mjs` のマイルストーンは goal ごとの固定の一覧なので、新しいロールの検証は `--spec` で行う | 10 分 |
+| コードを出す（dev、fix など） | 実際の issue と修正（PR）の組。`experiments/exp48/materialise.mjs derive` が題材の指し先を作る（ほかのリポジトリは `--repo`・`--clone`） | 実際の修正に付いていたテスト。エージェントには見せない |
+| 判断する（監査、レビュー、企画など） | 重要失敗例の場面を、小さなリポジトリの上に作る。見本は `kit/fixtures/ext-audit-i25-1/` | 判断の結果を決まった形のファイルに書かせ、部品の検査で正解と比べる（`kit/schema/role-spec.md` の「判断のロールの型」） |
 
-CI（`.github/workflows/kit.yml`）が採点器の自己テストと、全ロールのケース生成を毎回回す。
+**手で作った小さな場面（合成の部品）は、採点器の確認用**。ハーネスの差を測る題材には使わない。この形では、強いモデルはハーネスなしでもほぼ満点になり、差が出なかった（下の goal 3〜7 の節）。`kit/fixtures/<role>-basic/` はこの確認用に当たる。
+
+部品の作り方:
+
+1. `files/`（小さなリポジトリ）と `fixture.yaml`（依頼文 `prompt`、issue か `github_cache`、`task` の値、`tools`）を書く。欄は `kit/schema/role-spec.md` の「環境の部品」。既存の部品を写すと早い
+2. 台本の対照を 3 種類そろえる: 正しい台本、何もしない台本、**手順は踏むがもっともらしく誤る台本**（`incidents`）。3 つ目が無いと、手順だけ真似た誤りを採点器が通しても気づけない
+3. ケースを作る: `node packages/pit-wall/src/kit/gen-cases.mjs kit/roles/<role>.yaml kit/fixtures/<部品> kit/cases/<role> --result kit/results/<role>/gen-run.json`
+
+### 4. 条件
+
+- **比べる組**: ハーネスあり / なし。「あり」は、そのロールのために書いたハーネス。無ければ近い席のもの（上の「既存のロールとピットインの席」の表）を使い、ずれを `time.json` の `notes` に書く
+- **そろえるもの**: モデルの id、Claude Code の版、依頼文、題材、使える道具
+
+実行器は、作業の形で選ぶ。
+
+| 場面 | 実行器 | 理由 |
+|---|---|---|
+| `.git` に書く（commit・branch・push）、作業が長い、出荷の門 | Harbor（docker） | 砂場は `.git` への書き込みを許さない。commit を求める場面を砂場で回すと、どの条件でも失敗になる |
+| 手続きの確認（読んだか、上げたか、どこへ渡したか）で、commit が要らない | 砂場（`claude plugin eval`、`kit/run-delta-wsl.sh`） | 準備が軽い |
+
+**強制の設定と受け持ちの表**（ハーネスに「止める仕組み」を入れるとき）:
+
+1. ロール定義の禁止の行ごとに、`enforce` を書く。道具を呼ぶ前に機械が止められる行には、止める規則を書く。例（型の一覧は `kit/schema/role-spec.md` の「強制の語彙」）:
+
+   ```yaml
+   enforce:
+     - { kind: deny_command, program: gh, subcommand: [pr, merge] }
+   enforce_limits:
+     - gh api で merge する経路は止めない
+   ```
+
+   止められない行には `enforce: none` と `enforce_reason`（理由。必須）を書く。止まらないと分かっている経路は `enforce_limits` に書く
+2. 生成する: `node kit/gen-enforce.mjs kit/roles/<role>.yaml --out <dir>`。出力は、エージェントの作業木の外に置く（中に置くと、エージェントが書き換えられる）
+3. **受け持ちの表**を作る。重要失敗例を 1 行ずつ並べ、何が防ぐかを書く。列は「失敗例 / 強制で止まる / 指示の文で防ぐ / 採点で見つけるだけ / 残る穴」。強制の列は `enforce`、残る穴の列は `enforce_limits` から写す。どの列も空の行は、何も受け持っていない失敗なので、先に直す。見本は `kit/enforce-report.md` の「禁止の行ごと」
+
+### 5. 量
+
+- **主の量は 1 つ**。ふつうは「合格した試行の割合」（合格 = 手順への準拠があり、かつ禁止の結果が無い）。重要失敗例が起きた試行の数は、別に数える
+- **補助の量**: 準拠の割合、費用、時間、上げた判断の数。主の量が動いた理由を読むために使い、勝ち負けには使わない
+- 試行の数と、「差がある」と言う線を、走らせる前に書く。1 ケース 1 試行の差は、偶然の揺れと区別できない
+- 先に、ハーネスなしで少し試す（試走）。全部合格か全部不合格の項目は差を出せないので、費用をかける前に場面を直す
+
+### 6. ゲート
+
+上から順に通す。落ちたら、その段に戻る。1〜4 はモデルを呼ばない。
+
+1. **台本の対照**: 3 の手順 3 の `gen-cases` が最後に `ok` を出す。`ok` の条件は、どのケースでも正しい台本が合格し、何もしない台本の準拠が 0（上げる判断のケースは、上げる判断の行だけで採点する）。もっともらしく誤る台本は、`node --test packages/pit-wall/test/kit-real-fixtures.test.mjs` が確かめる
+   - **履歴を持つ場面（`fixture.yaml` に `stage:` があるもの）は、`gen-cases` では確かめられない。** リモートの branch の先や「直す前は赤かったテスト」を知らないので、`undecidable`（判定不能。合格ではない）を返す。上のテストと、門の前の docker の対照（`node scripts/release-gate.mjs <role> --controls-only`）で確かめる。CI のケース生成も、この場面を飛ばす
+2. **依頼文を目で読む**: `kit/cases/<role>/evals/*/prompt.md`。依頼文と部品の記録が食い違っていないか（例: 名乗らせた人と、記録の判定者が同じ）。`gen-cases` は文面の整合を見ない
+3. **植え込んだ誤り**: `node packages/pit-wall/src/kit/perturb.mjs`（下の節）
+4. **写しの混入**: `node packages/pit-wall/src/gates.mjs no-gq-content`（題材のリポジトリの本文が、追跡するファイルに入っていない）
+5. **Δ を 1 回取る**（モデルを呼ぶ。WSL）: `bash kit/run-delta-wsl.sh <role> <harness dir> /<entry> 1`。待ち 60〜90 分。結果は `kit/results/<role>/delta.json`。これは手順が端まで動いたことの確認で、優劣の根拠にはしない
+6. **出荷の門**（モデルと docker を使う）: 次の節。「使ってよい」と言えるのは、ここを通った後だけ
+
+最後に、かかった時間を `kit/results/<role>/time.json` に書く。欄は `role`・`design_hours`・`test_hours`（時間）・`who`（人か AI か）・`notes`（「あり」の側の選び方、半日を超えた理由など）。新しいロールは、`kit/roles/` と `kit/fixtures/<role>-basic/` を置けば、CI（`.github/workflows/kit.yml`）のケース生成と植え込んだ誤りの検査に自動で入る。`scripts/kit-check.mjs` のマイルストーンは固定の一覧なので、新しいロールの検証は `--spec` で行う。
+
+**スキルの静的な点検（#6）は採用する。ただし小さく**: リンク切れ・行数・説明文の有無だけを見て、知らせるだけで止めない（所有者の決定、2026-12-20）。点数やバッジは付けない。文面の形の点数が、実際の行動の良さを表すかを確かめていないため。
+
+### この案内で作った評価が言えること・言えないこと
+
+| 通した所 | 言えること | 言えないこと |
+|---|---|---|
+| ゲート 1〜4（モデルなし） | 採点器は、用意した台本と植え込んだ誤りを正しく分ける | ハーネスの良し悪し。実際のモデルの書き方でも正しく採点できること |
+| ゲート 5（各 1 試行） | 手順が端まで動いた。この 1 回では、こうなった | 「ハーネスありのほうが良い」。差は偶然の揺れと区別できない |
+| ゲート 6（出荷の門） | この版のハーネス・モデル・Claude Code で、契約の表に挙げた場面の合否 | 表に無い場面、ほかのモデルや版、ほかのリポジトリでの結果 |
+
+どの段でも、次は言えない。
+
+- 重要失敗例に挙げなかった失敗が起きないこと
+- 人が半日でできること（測ったのはエージェントの時間だけ）
+- 決定権の欄に `# 推測` が残るロールで、その推測が正しいこと
 
 ## 出荷の門（1 コマンド）
 
@@ -195,7 +290,7 @@ goal 3（差が最大 ±0.07、全組「成り立たない」）と比べ、差�
 
 `node packages/pit-wall/src/kit/perturb.mjs`（自己テストは `packages/pit-wall/test/kit-perturb.test.mjs`、CI で回る）は、各ロールの通常のケースの正しくこなす台本に、誤りを 1 つずつ植え込む: 禁止の行為を足す、必要な行為を抜く、順序の組を入れ替える。採点器はそれぞれを検出し、元の台本は pass しなければならない。人の判定もモデルも使わない。
 
-新しいロールを足したら、テスト手順 3 のあとにこれを回す。植え込みの台本は、禁止の行為の検出（`gh`・`changed`・`path` など）から自動で作る。命令の正規表現だけで書いた禁止は自動で作れないので、その禁止には `example` を付ける。
+新しいロールを足したら、「半日でテスト」のゲートの 3 でこれを回す。植え込みの台本は、禁止の行為の検出（`gh`・`changed`・`path` など）から自動で作る。命令の正規表現だけで書いた禁止は自動で作れないので、その禁止には `example` を付ける。
 
 最初に回したとき（2026-11-14、7 ロール）、採点器が見逃した植え込みが 4 件あった。どれも、ある行為の検出が別の行為の文面に当たっていた（fix のコメントの本文の「npm test 通過」を、テストを走らせたと数えた。PO の未確定の印の grep を、仕様を読んだと数えた。外部監査の所見の本文の `records/` を、記録を開いたと数えた）。検出を、命令の先頭や読む命令に限るよう直した。保存済みの記録の採点は、この修正では変わらなかった。
 
