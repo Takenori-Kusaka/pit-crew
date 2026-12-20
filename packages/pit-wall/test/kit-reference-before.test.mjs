@@ -238,3 +238,23 @@ test('a Bash before-step may give its exit code; it reaches the reference events
   assert.deepEqual(placed.map((e) => [e.command, e.exit]), [['npm test', 1], ['git status', 0]]);
   assert.throws(() => referenceEvents(spec, task0, withBefore({ 'edit-impl': [{ tool: 'Bash', command: 'npm test', exit: 'red' }] })), /\[0\]: exit is an integer/);
 });
+
+test('a before-step can be an action the role requires only for this task, done by its example', () => {
+  const role = {
+    actions: [
+      { id: 'look', example: { tool: 'Read', path: 'a.md' } },
+      { id: 'report', example: { tool: 'Bash', command: 'gh issue comment 1 -b x', gh: ['issue_comment'] } },
+      { id: 'list', example: { tool: 'Write', path: '${task.list_path}' } },
+    ],
+    procedure: { required: ['look', 'report'], order: [['look', 'report']], required_if: { list_path: ['list'] } },
+  };
+  const fx = { reference: { before: { report: [{ action: 'list' }] } } };
+  const ev = referenceEvents(role, { list_path: 'out/list.json' }, fx);
+  assert.deepEqual(ev.map((e) => e.path ?? e.command), ['a.md', 'out/list.json', 'gh issue comment 1 -b x']);
+  assert.deepEqual([ev[1].tool, ev[1].before_of], ['Write', 'report']);
+  // the task does not give the value, or the action is not a conditional one: an error, not a silent extra step
+  assert.throws(() => referenceEvents(role, {}, fx), /action list is not one the role requires/);
+  assert.throws(() => referenceEvents(role, { list_path: 'x' }, { reference: { before: { report: [{ action: 'look' }] } } }), /action look is not one/);
+  // only before: a conditional action after the hand-back is not offered
+  assert.throws(() => referenceEvents(role, { list_path: 'x' }, { reference: { after: { report: [{ action: 'list' }] } } }), /an after-step is/);
+});

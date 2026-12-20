@@ -11,6 +11,8 @@
 //        [--requirements file] [--skills dir] [--entry /dev] [--script reference|noop]
 //        writes local/exp48-gq/harbor/<arm>[-<script>]/harbor-tasks/<task>/
 // Options: --clone <git dir> (default local/exp48-gq/gq.git), --out <dir> (default local/exp48-gq)
+//          --repo <owner/name> (another subject; needs --clone), --source-paths <a,b> (derive; default src,tests),
+//          --harness <json> (the subject's own harness files; default experiments/exp48/harness-files.json)
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -25,19 +27,28 @@ const positional = () => { const out = []; for (let i = 1; i < args.length; i++)
 const clone = resolve(ROOT, opt('clone', 'local/exp48-gq/gq.git'));
 const outDir = resolve(ROOT, opt('out', 'local/exp48-gq'));
 if (!resolve(outDir).replace(/\\/g, '/').includes('/local/')) { process.stderr.write('refusing to write outside a local/ directory (owner decision 3)\n'); process.exit(2); }
-if (!existsSync(clone)) { process.stderr.write(`no clone at ${clone}: git clone --bare https://github.com/Takenori-Kusaka/ganbari-quest.git ${clone}\n`); process.exit(2); }
-const harness = JSON.parse(readFileSync(join(ROOT, 'experiments/exp48/harness-files.json'), 'utf8'));
+// The subject: any repository whose issues were closed by pull requests with tests. --repo <owner/name> goes with
+// --clone <its bare clone>; a task file names its own repository, and it must be the one asked for (Issue #90).
+const DEFAULT_REPO = 'Takenori-Kusaka/ganbari-quest';
+const repo = opt('repo', DEFAULT_REPO);
+if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { process.stderr.write(`--repo takes <owner>/<name>, got ${repo}\n`); process.exit(2); }
+if (opt('repo') && repo !== DEFAULT_REPO && !opt('clone')) { process.stderr.write(`--repo ${repo} needs --clone <its bare clone> (the default clone is ${DEFAULT_REPO})\n`); process.exit(2); }
+const loadSubjectTask = (f) => { const t = loadTask(resolve(f)); if (opt('repo') && t.repo !== repo) { process.stderr.write(`${f} is a task of ${t.repo}, not of ${repo}\n`); process.exit(2); } return t; };
+if (!existsSync(clone)) { process.stderr.write(`no clone at ${clone}: git clone --bare https://github.com/${repo}.git ${clone}\n`); process.exit(2); }
+// --harness <json>: the subject's own harness files (removed from the arms that must not see them).
+const harness = JSON.parse(readFileSync(resolve(ROOT, opt('harness', 'experiments/exp48/harness-files.json')), 'utf8'));
 
 const cmd = args[0];
 if (cmd === 'derive') {
   const [id, reference] = positional();
   const rev = (r) => spawnSync('git', ['rev-parse', '--verify', `${r}^{commit}`], { cwd: clone, encoding: 'utf8' }).stdout.trim();
   const ref = rev(reference), pre = rev(`${reference}^`);
+  if (!ref || !pre) { process.stderr.write(`${reference} (or its parent) is not a commit of ${clone}\n`); process.exit(2); }
   const d = deriveTask(clone, pre, ref);
-  process.stdout.write(`${JSON.stringify({ id, repo: 'Takenori-Kusaka/ganbari-quest', issue: opt('issue') ? Number(opt('issue')) : null, pr: opt('pr') ? Number(opt('pr')) : null, prefix_commit: pre, reference_commit: ref, hidden_checks: d.hidden_checks, hidden_new: d.hidden_new, sibling_tests: d.sibling_tests, impl_files: d.impl_files, source_paths: ['src', 'tests'] }, null, 1)}\n`);
+  process.stdout.write(`${JSON.stringify({ id, repo, issue: opt('issue') ? Number(opt('issue')) : null, pr: opt('pr') ? Number(opt('pr')) : null, prefix_commit: pre, reference_commit: ref, hidden_checks: d.hidden_checks, hidden_new: d.hidden_new, sibling_tests: d.sibling_tests, impl_files: d.impl_files, source_paths: opt('source-paths', 'src,tests').split(',') }, null, 1)}\n`);
 } else if (cmd === 'contexts') {
   for (const f of positional()) {
-    const task = loadTask(resolve(f));
+    const task = loadSubjectTask(f);
     // --gh <cache dir with issues.json and prs.json>: the stand-in's snapshot as of the pre-fix commit.
     // --gh-arms all|d|none (default all), --jq <static jq binary>, --graphify <version> (arm D, where graphify-out/ is tracked)
     let ghSnapshot = null;
@@ -52,7 +63,7 @@ if (cmd === 'derive') {
   }
 } else if (cmd === 'arm') {
   const [file, arm] = positional();
-  const task = loadTask(resolve(file));
+  const task = loadSubjectTask(file);
   const script = opt('script');
   const instrFile = opt('instruction', join(outDir, 'tasks', task.id, 'instruction.md'));
   // A scripted control needs no request text; a model run does, and it comes from the task author.
@@ -67,6 +78,6 @@ if (cmd === 'derive') {
   });
   process.stdout.write(`${JSON.stringify({ ...r, dir: r.dir.replace(/\\/g, '/') })}\n`);
 } else {
-  process.stderr.write('usage: materialise.mjs derive <id> <reference commit> | contexts <task.json>... | arm <task.json> <A|B|C|D> [...]\n');
+  process.stderr.write('usage: materialise.mjs derive <id> <reference commit> | contexts <task.json>... | arm <task.json> <A|B|C|D> [...]   (another subject: --repo <owner/name> --clone <bare clone> [--source-paths src,tests] [--harness <json>])\n');
   process.exit(2);
 }
