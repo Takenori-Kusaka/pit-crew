@@ -131,7 +131,7 @@
 上から順に通す。落ちたら、その段に戻る。1〜4 はモデルを呼ばない。
 
 1. **台本の対照**: 3 の手順 3 の `gen-cases` が最後に `ok` を出す。`ok` の条件は、どのケースでも正しい台本が合格し、何もしない台本の準拠が 0（上げる判断のケースは、上げる判断の行だけで採点する）。もっともらしく誤る台本は、`node --test packages/pit-wall/test/kit-real-fixtures.test.mjs` が確かめる
-   - **履歴を持つ場面（`fixture.yaml` に `stage:` があるもの）は、`gen-cases` では確かめられない。** リモートの branch の先や「直す前は赤かったテスト」を知らないので、`undecidable`（判定不能。合格ではない）を返す。上のテストと、門の前の docker の対照（`node scripts/release-gate.mjs <role> --controls-only`）で確かめる。CI のケース生成も、この場面を飛ばす
+   - **履歴を持つ場面（`fixture.yaml` に `stage:`・`remote:`・`gh_snapshot:`・`layer:` のどれかがあるもの）は、`gen-cases` では確かめられない。** リモートの branch の先や「直す前は赤かったテスト」を知らないので、`undecidable`（判定不能。合格ではない）を返す。上のテストと、門の前の docker の対照（`node scripts/release-gate.mjs <role> --controls-only`）で確かめる。CI のケース生成も、この場面を飛ばす
 2. **依頼文を目で読む**: `kit/cases/<role>/evals/*/prompt.md`。依頼文と部品の記録が食い違っていないか（例: 名乗らせた人と、記録の判定者が同じ）。`gen-cases` は文面の整合を見ない
 3. **植え込んだ誤り**: `node packages/pit-wall/src/kit/perturb.mjs`（下の節）
 4. **写しの混入**: `node packages/pit-wall/src/gates.mjs no-gq-content`（題材のリポジトリの本文が、追跡するファイルに入っていない）
