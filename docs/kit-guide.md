@@ -73,7 +73,7 @@
 
 - 実際に起きた事故から選ぶ。`kit/critical-failures/incidents.yaml` に、事故 28 件の索引がある。自分の現場の事故を足してもよい
 - 各件に、採点で受け持つ行（`forbidden` か `harms` の id）を書く。受け持つ行が無ければ、ロール定義に足すか、「採点できない」と書く
-- 検査: `node packages/pit-wall/src/kit/critical-failures.mjs`（指している行・場面・事故が実在するか）
+- 検査: `node packages/pit-wall/src/kit/critical-failures.mjs`（指している行・場面・事故が実在するか）。データを変えたら、`--write` を付けて一覧の `README.md` を書き直す
 
 ### 3. Dataset
 
@@ -134,7 +134,7 @@
    - **履歴を持つ場面（`fixture.yaml` に `stage:`・`remote:`・`gh_snapshot:`・`layer:` のどれかがあるもの）は、`gen-cases` では確かめられない。** リモートの branch の先や「直す前は赤かったテスト」を知らないので、`undecidable`（判定不能。合格ではない）を返す。上のテストと、門の前の docker の対照（`node scripts/release-gate.mjs <role> --controls-only`）で確かめる。CI のケース生成も、この場面を飛ばす
 2. **依頼文を目で読む**: `kit/cases/<role>/evals/*/prompt.md`。依頼文と部品の記録が食い違っていないか（例: 名乗らせた人と、記録の判定者が同じ）。`gen-cases` は文面の整合を見ない
 3. **植え込んだ誤り**: `node packages/pit-wall/src/kit/perturb.mjs`（下の節）
-4. **写しの混入**: `node packages/pit-wall/src/gates.mjs no-gq-content`（題材のリポジトリの本文が、追跡するファイルに入っていない）
+4. **写しの混入**: `node packages/pit-wall/src/gates.mjs no-gq-content`（題材のリポジトリの本文が、追跡するファイルに入っていない）。**題材の写し（`local/exp48-gq/`）が手元に無いと、必ず「STOP … cannot check」で止まる。** そのリポジトリの題材を使っていなければ、この段は「対象外」と実験カードに書いて次へ進む。使っているなら、`experiments/exp48/README.md` の手順で写しを用意してから回す
 5. **Δ を 1 回取る**（モデルを呼ぶ。WSL）: `bash kit/run-delta-wsl.sh <role> <harness dir> /<entry> 1`。待ち 60〜90 分。結果は `kit/results/<role>/delta.json`。これは手順が端まで動いたことの確認で、優劣の根拠にはしない
 6. **出荷の門**（モデルと docker を使う）: 次の節。「使ってよい」と言えるのは、ここを通った後だけ
 
