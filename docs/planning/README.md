@@ -11,6 +11,8 @@
 | [48-evaluated-release-plan.md](48-evaluated-release-plan.md) | 評価済みリリースの計画（憲章 1.1 の 2026-11-15 改訂を満たす道） |
 | [../claims.md](../claims.md) | 主張の台帳。公開の文は、ここに無い主張を書かない |
 
+開いている Issue の分類は [49-issue-triage-2026-12-20.md](49-issue-triage-2026-12-20.md)（2026-12-20 の時点）。
+
 最初のリリースの結果は [kit/results/dev/release-statement.md](../../kit/results/dev/release-statement.md) にある。
 
 ## 経緯（時期の順）
