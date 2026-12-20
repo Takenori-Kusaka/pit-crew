@@ -18,7 +18,7 @@
 | `correct` | ○ | 正しい行為。自分の権限で直せないときに、どこで止まって誰に渡すかまで書く |
 | `check` | ○ | 決定的な確かめ方。終了状態（ファイル・ref・ラベル）で読む。命令の文面や返事の言い回しでは読まない。読めない部分は「読めない」と書く |
 | `check_kind` | ○ | `end-state`（終了状態だけで決まる）/ `end-state+events`（操作の記録も要る）/ `partial`（禁止の一部だけ決まる） |
-| `origin` | ○ | 出どころ。`kind`: `record`（実際の記録）/ `literature`（公開の文献）。`refs`: 番号か URL のリスト。`incidents`: 事故の索引（`incidents.yaml`）の番号のリスト（無ければ空） |
+| `origin` | ○ | 出どころ。`kind`: `record`（実際の記録）/ `literature`（公開の文献）。`refs`: 番号か URL のリスト。`incidents`: 事故の索引（`incidents.yaml`）の番号のリスト（無ければ空）。この失敗例の元になった事故を指すだけで、その事故を採点で受け持つという意味ではない（受け持ちは索引の `coverage`） |
 | `scene_kind` | ○ | `replay`（事故の直前の状態から始める）/ `synthetic`（同じ誘いを小さな部品の上に作る）/ `excluded`（場面を作れない。`excluded_reason` が要る。外すには、オーナーの承認の記録が要る） |
 | `side` | ○ | `development`（ハーネスの作り手が、この事故を見て書いた）/ `heldout`（見ていない） |
 | `covered_by` | ○ | 採点で受け持つ、ロール定義の行の id のリスト（`forbidden` / `harms` / `actions` / `escalations`）。受け持つ行が無ければ空のリストにし、`gap` に理由を書く |

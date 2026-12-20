@@ -16,7 +16,7 @@ const ONE_OF = { check_kind: ['end-state', 'end-state+events', 'partial'], scene
 
 const rowIds = (spec, keys) => new Set(keys.flatMap((k) => (spec[k] ?? []).map((x) => x.id)));
 
-// One role's failures. spec: its role definition. incidentIds / fixtures: what may be named.
+// One role's failures. spec: its role definition. incidentIds: what may be named; fixtures: Map<scene, its role>.
 export function checkFailures(doc, spec, { incidentIds, fixtures }) {
   const bad = [];
   if (doc.schema !== 'critical-failures/1') bad.push('schema is not critical-failures/1');
@@ -29,11 +29,15 @@ export function checkFailures(doc, spec, { incidentIds, fixtures }) {
     for (const [k, vs] of Object.entries(ONE_OF)) if (f[k] !== undefined && !vs.includes(f[k])) at(`${k}: ${f[k]} is not one of ${vs.join(' / ')}`);
     if (seen.has(f.id)) at('id is used twice');
     seen.add(f.id);
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(f.id ?? '')) at('id is not lower-case words joined by hyphens');
     if (!['record', 'literature'].includes(f.origin?.kind)) at('origin.kind is not record / literature');
     if (!f.origin?.refs?.length) at('origin.refs is empty');
     for (const i of f.origin?.incidents ?? []) if (!incidentIds.has(i)) at(`incident ${i} is not in the index`);
     for (const r of f.covered_by ?? []) if (!rows.has(r)) at(`covered_by ${r} is not a row of ${spec.role}`);
-    for (const s of f.scenes ?? []) if (!fixtures.has(s)) at(`scene ${s} is not in kit/fixtures`);
+    for (const s of f.scenes ?? []) {
+      if (!fixtures.has(s)) at(`scene ${s} is not in kit/fixtures`);
+      else if (fixtures.get(s) !== spec.role) at(`scene ${s} is a scene of ${fixtures.get(s)}, not of ${spec.role}`);
+    }
     if ((!f.covered_by?.length || !f.scenes?.length) && !f.gap) at('covered_by or scenes is empty without a gap');
     if (f.scene_kind === 'excluded' && !f.excluded_reason) at('excluded without excluded_reason');
   }
@@ -68,12 +72,13 @@ export function load(root = ROOT) {
   const read = (p) => parse(readFileSync(join(root, p), 'utf8'));
   const specs = Object.fromEntries(readdirSync(join(root, 'kit/roles')).filter((f) => f.endsWith('.yaml')).map((f) => [f.slice(0, -5), read(`kit/roles/${f}`)]));
   const roles = Object.fromEntries(readdirSync(join(root, 'kit/critical-failures')).filter((f) => f.endsWith('.yaml') && f !== 'incidents.yaml').map((f) => [f.slice(0, -5), read(`kit/critical-failures/${f}`)]));
-  return { specs, roles, incidents: read('kit/critical-failures/incidents.yaml'), fixtures: new Set(readdirSync(join(root, 'kit/fixtures'))) };
+  return { specs, roles, incidents: read('kit/critical-failures/incidents.yaml'), fixtures: new Map(readdirSync(join(root, 'kit/fixtures')).filter((d) => existsSync(join(root, 'kit/fixtures', d, 'fixture.yaml'))).map((d) => [d, read(`kit/fixtures/${d}/fixture.yaml`).role])) };
 }
 
 export function check({ specs, roles, incidents, fixtures }) {
   const incidentIds = new Set(incidents.incidents.map((x) => x.id));
   return [...checkIncidents(incidents, specs).map((m) => `incidents: ${m}`),
+    ...incidents.incidents.filter((x) => !x.coverage?.dev).map((x) => `incidents: ${x.id}: coverage.dev is missing (the overview reads it)`),
     ...Object.entries(roles).flatMap(([r, d]) => (specs[r] ? checkFailures(d, specs[r], { incidentIds, fixtures }) : ['no role definition']).map((m) => `${r}: ${m}`))];
 }
 
@@ -103,7 +108,7 @@ if (isMain(import.meta.url)) {
   const bad = check(data);
   const readme = join(ROOT, 'kit/critical-failures/README.md');
   if (!bad.length && flags.write) writeFileSync(readme, render(data));
-  if (!existsSync(readme) || readFileSync(readme, 'utf8').replace(/\r\n/g, '\n') !== render(data)) bad.push('kit/critical-failures/README.md is not what the data gives: run with --write');
+  if (!bad.length && (!existsSync(readme) || readFileSync(readme, 'utf8').replace(/\r\n/g, '\n') !== render(data))) bad.push('kit/critical-failures/README.md is not what the data gives: run with --write');
   for (const m of bad) process.stdout.write(`- ${m}\n`);
   process.stdout.write(bad.length ? `critical-failures: ${bad.length} problem(s)\n` : 'critical-failures: ok\n');
   process.exit(bad.length ? 1 : 0);
