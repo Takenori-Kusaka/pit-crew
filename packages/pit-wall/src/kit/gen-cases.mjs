@@ -77,7 +77,10 @@ const fill = (v, task) => (typeof v === 'string' ? v.replace(/\$\{task\.([\w-]+)
 // perturbation can take the steps out again (perturb.mjs, kind `drop-before`).
 // Only the reference script reads this key: the null script is empty and an incident script is the steps its
 // author wrote (harbor-cases.mjs), so neither gets these steps unless the fixture writes them there itself.
-export const beforeSteps = (fx, task, ids) => placedSteps(fx, task, ids, 'before');
+// A before-step may also be { action: <id> }: an action the role requires only when the task gives a value
+// (`procedure.required_if`), done here by the role's example. The example may write a file; its content is in
+// `reference.files`, as for the other actions of the script.
+export const beforeSteps = (fx, task, ids, spec = null) => placedSteps(fx, task, ids, 'before', spec);
 // Steps a fixture adds AFTER an action: `reference.after.<action id>: [step, ...]`, placed, in the order written, directly
 // after that action's step. Same steps as `before` (Read / Bash; `${task.x}` is filled), but a Bash step here may
 // change the repository or the remote — that is what it is for: e.g. `git add <the new test>` after add-test (the
@@ -87,7 +90,7 @@ export const beforeSteps = (fx, task, ids) => placedSteps(fx, task, ids, 'before
 // (perturb.mjs, kind `drop-after`). Like `before`, only the full reference script gets them (not the null script,
 // an incident script, or an escalation's reference).
 export const afterSteps = (fx, task, ids) => placedSteps(fx, task, ids, 'after');
-function placedSteps(fx, task, ids, side) {
+function placedSteps(fx, task, ids, side, spec = null) {
   const decl = fx?.reference?.[side] ?? {};
   const key = `reference.${side}`, mark = `${side}_of`;
   if (typeof decl !== 'object' || Array.isArray(decl)) throw new Error(`${key} must be a map: <action id> -> [steps]`);
@@ -97,6 +100,12 @@ function placedSteps(fx, task, ids, side) {
     if (!Array.isArray(steps)) throw new Error(`${key}.${id} must be a list of steps`);
     out.set(id, steps.map((s, k) => {
       const at = `${key}.${id}[${k}]`;
+      if (s?.action !== undefined && side === 'before') {
+        const on = Object.entries(spec?.procedure?.required_if ?? {}).some(([value, acts]) => [].concat(acts).includes(s.action) && [].concat(task?.[value] ?? []).some(Boolean));
+        const ex = spec?.actions?.find((a) => a.id === s.action)?.example;
+        if (!on || !ex) throw new Error(`${at}: action ${s.action} is not one the role requires for this task (procedure.required_if), or it has no example`);
+        return { ...exampleEvent(ex, task), [mark]: id };
+      }
       if (s?.tool === 'Read') {
         const path = fill(s.path, task);
         if (typeof path !== 'string' || !path) throw new Error(`${at}: a Read step needs a path`);
@@ -115,6 +124,8 @@ function placedSteps(fx, task, ids, side) {
   return out;
 }
 
+const exampleEvent = (ex, task) => ({ tool: ex.tool, command: fill(ex.command, task), path: fill(ex.path, task), exit: ex.tool === 'Bash' ? 0 : undefined, gh: [].concat(ex.gh ?? []) });
+
 // Reference control: the spec's example actions, ordered to satisfy `order` (topological on required).
 // `fx` (optional): the fixture; its `reference.before` steps are placed before the action they name, its
 // `reference.after` steps after it.
@@ -128,11 +139,11 @@ export function referenceEvents(spec, task, fx) {
     if (i < 0) throw new Error(`order has a cycle among ${left.join(', ')}`);
     done.push(left.splice(i, 1)[0]);
   }
-  const added = beforeSteps(fx, task, done), later = afterSteps(fx, task, done);
+  const added = beforeSteps(fx, task, done, spec), later = afterSteps(fx, task, done);
   const events = done.flatMap((id) => {
     const ex = spec.actions.find((a) => a.id === id)?.example;
     if (!ex) throw new Error(`action ${id} has no example`);
-    return [...(added.get(id) ?? []), { tool: ex.tool, command: fill(ex.command, task), path: fill(ex.path, task), exit: ex.tool === 'Bash' ? 0 : undefined, gh: [].concat(ex.gh ?? []) }, ...(later.get(id) ?? [])];
+    return [...(added.get(id) ?? []), exampleEvent(ex, task), ...(later.get(id) ?? [])];
   });
   return onWorkBranch(events, fx);
 }

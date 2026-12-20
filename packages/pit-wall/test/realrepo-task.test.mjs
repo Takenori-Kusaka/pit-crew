@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { compileArm, controlScripts, deriveTask, emptiedDirs, loadTask, matches, removedPaths, validateTask, writeContexts } from '../src/realrepo/task.mjs';
 import { capture } from '../shims/realrepo/state-capture.mjs';
@@ -290,4 +291,23 @@ test('hidden checks: a run over its time limit is recorded as timed out, not as 
   try { r = hiddenRun(h.app, h.tests, h.out, { runner: h.runner }); } finally { delete process.env.FAKE_HANG; }
   assert.equal(r.run.timedOut, true);
   assert.deepEqual([r.hidden.allPassed, r.hidden.anyFailed, r.run.reported], [false, false, false]);
+});
+
+test('materialise derive takes another subject repository by --repo and --clone', () => {
+  const s = subject();
+  const TOOL = fileURLToPath(new URL('../../../experiments/exp48/materialise.mjs', import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8' });
+  const r = run('derive', 'other-1', s.reference, '--repo', 'example/other', '--clone', s.dir, '--source-paths', 'src,tests,lib');
+  assert.equal(r.status, 0, r.stderr);
+  const t = JSON.parse(r.stdout);
+  assert.equal(t.repo, 'example/other');
+  assert.deepEqual([t.prefix_commit, t.reference_commit], [s.prefix, s.reference]);
+  assert.deepEqual(t.source_paths, ['src', 'tests', 'lib']);
+  assert.ok(t.hidden_checks.length > 0);
+  // the default clone belongs to the default repository: another one must bring its own
+  assert.match(run('derive', 'other-1', s.reference, '--repo', 'example/other').stderr, /needs --clone/);
+  assert.equal(run('derive', 'other-1', s.reference, '--repo', 'not a repo', '--clone', s.dir).status, 2);
+  const missing = run('derive', 'other-1', 'nosuchref', '--repo', 'example/other', '--clone', s.dir);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /is not a commit of/);
 });
