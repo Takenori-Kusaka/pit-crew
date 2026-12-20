@@ -141,7 +141,7 @@ like the raw log, so a root agent could edit them (docs/planning/03-validity.md 
 
 `pit-wall calibrate sample | serve | score` compares each judge with labels a person gives without seeing the arm or any verdict. The record follows the process-compass standard, section 3.12.13 (Issue #1):
 
-1. **The two parts of the sample are never pooled.** `random` is drawn from all runs (stratified by case and arm). `boosted` adds runs on which the judges disagree, so its agreement says nothing about all runs. `score` prints a table for each and no total. `--random-share` (default 0.5) is the least share of the random part. Sets sampled before 2026-12-20 show as `not recorded`.
+1. **The parts of the sample are never pooled.** `random` is a simple random draw from all runs that can be labelled (valid, with the current case materials); its size is fixed by `--random-share` (default 0.5) before the verdicts are looked at. `boosted` adds runs on which the judges disagree, and `filler` takes the rest when too few of those are left; neither says anything about all runs. `score` prints a table for each and no total. Sets sampled before 2026-12-20 show as `not recorded`.
 2. **Each part is also split by arm**, with its own 2×2 table and kappa: a judge can agree well on one compared side and badly on the other.
 3. **The jury's lineages are a fact about its make-up, not a reason to trust it.** That the jurors come from different model families or providers is not evidence that a verdict is right; the agreement with the labels is.
 

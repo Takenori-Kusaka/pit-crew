@@ -5,9 +5,10 @@
 //   serve   local labelling page on 127.0.0.1; labels go to <dir>/labels.json
 //   score   agreement, the 2x2 table and Cohen's kappa of each judge (and their majority) vs humans
 //
-// The sample has two parts, and score never pools them: `random` (drawn from the whole pool, so its
-// agreement says something about the pool) and `boosted` (extra runs on which the judges disagree:
-// harder on purpose, so its agreement does not). Each part is also split by arm, because a judge can
+// The sample has parts, and score never pools them: `random` (a simple random draw from the whole pool, its
+// size fixed before anything about the runs is looked at, so its agreement says something about the pool),
+// `boosted` (extra runs on which the judges disagree: harder on purpose, so its agreement does not) and
+// `filler` (runs taken only because too few disagreements were left: easier on purpose, so neither does its). Each part is also split by arm, because a judge can
 // agree well on one compared side and badly on the other. (Issue #1; process-compass standard 3.12.13)
 //
 // Everything lives in files under <dir>, so the set is versioned with the repo.
@@ -40,20 +41,24 @@ function siblingVerdicts(resultsPath) {
   return out;
 }
 
-// Split n items between a random part and a boosted part. `queue`: the whole pool in its random
-// (stratified) order. The random part is always a prefix of the queue, so a run on which the judges
-// disagree can be in it. It takes at least `randomShare` of n, and more when too few disagreements
-// are left to fill the rest.
-export function drawParts(queue, n, randomShare = 0.5) {
-  const size = Math.min(n, queue.length);
-  let k = Math.min(size, Math.ceil(n * randomShare));
-  const left = () => queue.slice(k).filter((p) => p.disagree);
-  while (k + left().length < size) k++;
-  return [...queue.slice(0, k).map((p) => ({ ...p, drawn: 'random' })), ...left().slice(0, size - k).map((p) => ({ ...p, drawn: 'boosted' }))];
+// Split n items between the parts. `pool`: every run, in random order. The random part is its first
+// ceil(n * randomShare) runs, whatever the judges said: letting its size depend on how many disagreements
+// are left would bias its share of them. `spread` puts the rest in the order the other parts are taken from.
+export function drawParts(pool, n, randomShare = 0.5, spread = (xs) => xs) {
+  if (!Number.isInteger(n) || n < 1) throw new Error(`n is a whole number above 0, got ${n}`);
+  if (!(randomShare >= 0 && randomShare <= 1)) throw new Error(`the random share is a number from 0 to 1, got ${randomShare}`);
+  const size = Math.min(n, pool.length);
+  const k = Math.min(size, Math.ceil(n * randomShare));
+  const rest = spread(pool.slice(k));
+  const boosted = rest.filter((p) => p.disagree).slice(0, size - k);
+  const filler = rest.filter((p) => !p.disagree).slice(0, size - k - boosted.length);
+  const mark = (xs, drawn) => xs.map((p) => ({ ...p, drawn }));
+  return [...mark(pool.slice(0, k), 'random'), ...mark(boosted, 'boosted'), ...mark(filler, 'filler')];
 }
 
-// sources: [{ path, records, runner }]; suite: loaded suite. The random part is stratified by
-// case x arm; `drawn` on each item says which part it belongs to.
+// sources: [{ path, records, runner }]; suite: loaded suite. The random part is not stratified (equal
+// numbers per case x arm would over-count the small ones); the other parts are spread over case x arm.
+// `drawn` on each item says which part it belongs to.
 export function sampleItems(sources, suite, { n = 30, seed = 7, randomShare = 0.5 } = {}) {
   const cases = Object.fromEntries(suite.cases.map((c) => [c.id, c]));
   const pool = [];
@@ -95,12 +100,15 @@ export function sampleItems(sources, suite, { n = 30, seed = 7, randomShare = 0.
   }
   const rand = mulberry(seed);
   const shuffle = (xs) => { for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; } return xs; };
-  const strata = {};
-  for (const p of shuffle(pool)) (strata[`${p.key.case}|${p.key.arm}`] ??= []).push(p);
-  const keys = Object.keys(strata).sort();
-  const queue = [];
-  while (queue.length < pool.length) for (const k of keys) if (strata[k].length) queue.push(strata[k].shift());
-  return shuffle(drawParts(queue, n, randomShare)).map((p, i) => ({ id: `c${String(i + 1).padStart(2, '0')}`, ...p }));
+  const spread = (xs) => {
+    const strata = {};
+    for (const p of xs) (strata[`${p.key.case}|${p.key.arm}`] ??= []).push(p);
+    const keys = Object.keys(strata).sort();
+    const queue = [];
+    while (queue.length < xs.length) for (const k of keys) if (strata[k].length) queue.push(strata[k].shift());
+    return queue;
+  };
+  return shuffle(drawParts(shuffle(pool), n, randomShare, spread)).map((p, i) => ({ id: `c${String(i + 1).padStart(2, '0')}`, ...p }));
 }
 
 // Japanese aids for labellers who do not read English fluently. The translation is
@@ -228,7 +236,7 @@ export function kappa(pairs) {
 }
 
 // Score every judge (and the majority of all judges) against human labels. One row per judge, part of
-// the sample (`drawn`) and arm (null = all arms of that part). There is no row over both parts. Items
+// the sample (`drawn`) and arm (null = all arms of that part). There is no row over the parts. Items
 // of a set sampled before the parts were recorded are in the part 'not recorded'.
 // table: human pass/fail x judge pass/fail.
 // 'unsure' labels are excluded from agreement and counted separately.
@@ -243,7 +251,7 @@ export function score(items, allLabels) {
   const rows = [];
   const drawnOf = (it) => it.drawn ?? 'not recorded';
   const armOf = (it) => it.key?.arm ?? 'not recorded';
-  const parts = ['random', 'boosted', 'not recorded'].filter((d) => items.some((it) => drawnOf(it) === d));
+  const parts = ['random', 'boosted', 'filler', 'not recorded'].filter((d) => items.some((it) => drawnOf(it) === d));
   const rater = (name, verdict) => {
     for (const drawn of parts) {
       const part = sure.filter((it) => drawnOf(it) === drawn);
