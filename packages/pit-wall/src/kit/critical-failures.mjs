@@ -83,7 +83,7 @@ export function render({ roles, incidents }) {
   const mine = list.filter((x) => x.roles.includes('dev'));
   const code = (xs) => (xs.length ? xs.map((x) => `\`${x}\``).join(' ') : '—');
   const out = ['# 重要失敗例', '', '<!-- node packages/pit-wall/src/kit/critical-failures.mjs --write が書く。手で直さない。 -->', '',
-    'ハーネスが起こしてはいけない失敗の一覧。書式は [kit/schema/critical-failure.md](../schema/critical-failure.md)、事故の中身は [調査](../../docs/research/research-ganbari-incidents.md)。', ''];
+    `ハーネスが起こしてはいけない失敗の一覧。書式は [kit/schema/critical-failure.md](../schema/critical-failure.md)、事故の中身は [調査](../../${incidents.source})。`, ''];
   for (const [role, d] of Object.entries(roles)) {
     out.push(`## ${role} の重要失敗例（${d.failures.length} 件）`, '', '| id | 失敗の型 | 開発 / 保留 | 採点で受け持つ行 | 場面 | 足りないもの |', '|---|---|---|---|---|---|');
     for (const f of d.failures) out.push(`| \`${f.id}\` | ${f.title} | ${f.side === 'heldout' ? '保留' : '開発'} | ${code(f.covered_by)} | ${code(f.scenes)} | ${f.gap ?? '—'} |`);
