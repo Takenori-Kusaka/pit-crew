@@ -136,3 +136,57 @@ test('CLI: a missing or empty text input stops the check (fail closed); an optio
   assert.match(ok.stdout, /optional text input not present, NOT checked: .*no-such-dir/);
   assert.equal(run('--texts', gone).status, 1); // --texts replaces the list and is checked too
 });
+
+// Issue #69: the ways a record carries a source line without it being a line of the file.
+test('planted subject lines are found in a JSONL transcript, a patch, a numbered view and a nested JSON string', () => {
+  const s = setup();
+  const source = `${SHARED_LINE}\n${SUBJECT_LINE}\n  return 1;\n}\n`;
+  const read = (content) => JSON.stringify({ type: 'tool_result', content });
+  put(s.repo, {
+    'runs/a/session.jsonl': `${read('nothing here')}\n${read(source)}\n`,
+    'runs/a/one-line.jsonl': `${JSON.stringify({ old_string: SUBJECT_LINE })}\n`,
+    'runs/a/nested.jsonl': `${read(JSON.stringify({ stdout: source }))}\n`,
+    'runs/a/fix.patch': `--- a/src/price.ts\n+++ b/src/price.ts\n@@ -1 +1 @@\n-${SUBJECT_LINE}\n+ x\n`,
+    'runs/a/merge.diff': `++${SUBJECT_LINE}\n`,
+    'runs/a/view.md': `     2\t${SUBJECT_LINE}\n`,
+    'runs/a/quoted.md': `the record says ${read(source)}\n`,
+  });
+  assert.deepEqual(scan(s).hits.map((h) => `${h.path}:${h.line}`).sort(), ['runs/a/fix.patch:4', 'runs/a/merge.diff:1', 'runs/a/nested.jsonl:1', 'runs/a/one-line.jsonl:1', 'runs/a/quoted.md:1', 'runs/a/session.jsonl:2', 'runs/a/view.md:1']);
+  assert.equal(JSON.stringify(scan(s).hits).includes('memberPrice'), false);
+});
+
+test('a path in a JSON string is a pointer, and a line this repository has is known in its decoded form too', () => {
+  const s = setup();
+  const path = 'tests/unit/a-long-enough-directory/member-price.test.ts';
+  put(s.texts, { 'cache/files.json': JSON.stringify([{ files: [path] }]) });
+  put(s.repo, { 'experiments/task.json': JSON.stringify({ hidden_checks: [path] }), 'runs/a.jsonl': `${JSON.stringify({ content: `${SHARED_LINE}\n` })}\n` });
+  assert.deepEqual(scan(s).hits, []);
+});
+
+test('a file too large to compare is named and stops the check; it is not read as clean', () => {
+  const s = setup();
+  put(s.repo, { 'runs/big.jsonl': `${'x'.repeat(2000)}\n`, 'runs/blob.bin': Buffer.from([0, 1]) });
+  const r = scan(s, { maxBytes: 1000 });
+  assert.deepEqual([r.tooLarge, r.binary, r.hits], [['runs/big.jsonl'], ['runs/blob.bin'], []]);
+  put(s.repo, { 'experiments/exp48/no-gq-content.json': JSON.stringify({ base: s.base, subject: s.subject, texts: s.texts, commits: [s.c1], allow: [] }), 'runs/big.jsonl': 'x\n'.repeat(5 << 20) });
+  const c = spawnSync(process.execPath, [CLI, 'no-gq-content', '--repo', s.repo], { encoding: 'utf8' });
+  assert.equal(c.status, 1);
+  assert.match(c.stdout, /too large to compare: runs\/big\.jsonl/);
+  assert.equal(c.stdout.includes('no-gq-content: ok'), false);
+});
+
+test('--public reports a subject line its own file already had at the base; only baselinePaths excuse a line', () => {
+  const s = setup();
+  put(s.repo, { 'runs/old/skill.md': `${SUBJECT_LINE}\n` });
+  g(s.repo, 'add', '-A'); g(s.repo, 'commit', '-q', '-m', 'an old record');
+  const base = g(s.repo, 'rev-parse', 'HEAD');
+  const keys = subjectHashes({ subject: s.subject, commits: [s.c1] }).keys;
+  assert.deepEqual(scanRepo({ repo: s.repo, subjectKeys: keys, base, all: true }).hits, []);
+  assert.deepEqual(scanRepo({ repo: s.repo, subjectKeys: keys, base, publicScan: true }).hits.map((h) => h.path), ['runs/old/skill.md']);
+  put(s.repo, { 'experiments/exp48/no-gq-content.json': JSON.stringify({ base, subject: s.subject, texts: s.texts, commits: [s.c1], pointers: ['experiments/exp48', 'gates'], allow: [] }) });
+  const run = (...a) => spawnSync(process.execPath, [CLI, 'no-gq-content', '--repo', s.repo, ...a], { encoding: 'utf8' });
+  assert.deepEqual([run('--all').status, run('--public').status], [0, 1]);
+  const gone = run('--base', 'f'.repeat(40));
+  assert.equal(gone.status, 1);
+  assert.match(gone.stdout, /base commit f+ is not in this repository; cannot check/);
+});

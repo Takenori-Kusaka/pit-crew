@@ -4,13 +4,17 @@ now that the raw run records are no longer in git (2026-11-19).
 
   python scripts/check-public-tree.py --collect <commit>   # once: collect identifier values from an old commit
   python scripts/check-public-tree.py [<tree-ish>]         # check a tree (default: the index, i.e. what is staged)
+  python scripts/check-public-tree.py --no-identifiers [<tree-ish>]   # without the collected values (CI, a fresh clone)
 
 --collect reads the Claude Code session state files of <commit> (.claude.json, its backups, the signed policy
 file) and writes the identifier values found there (userID, machineID, account / organisation / workspace id) to
 local/identifier-values.txt. local/ is git-ignored; the values are never printed.
 
+Every check covers the whole tree and prints paths only, never the matched text. If the subscription token file
+(~/.config/pit-wall/oauth-token, where the gate runs: WSL / Linux) is there, its value is searched for as well.
+
 The check then fails (exit 1) if the tree has: a collected value; the name of the external marketplace; a signed
-JWT; a Claude Code session state file; a copy of the GQ harness (subjects/ganbari-quest-v0*/ other than SOURCE.md,
+JWT; an API key, access token or private key; a Claude Code session state file; a copy of the GQ harness (subjects/ganbari-quest-v0*/ other than SOURCE.md,
 experiments/live/out/).
 """
 import base64, json, os, re, subprocess, sys
@@ -53,22 +57,31 @@ if '--collect' in sys.argv:
     print(f'files read {len(want)}, values written {len(vals)} -> {VALS}')
     sys.exit(0)
 
+NO_ID = '--no-identifiers' in sys.argv
+TOKEN = os.path.expanduser('~/.config/pit-wall/oauth-token')
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 tree = args[0] if args else run('write-tree').stdout.decode().strip()
-if not os.path.exists(VALS): sys.exit(f'{VALS} is missing: run --collect <old commit> first')
+if run('rev-parse', '--verify', '-q', tree + '^{tree}').returncode: sys.exit(f'{tree} is not a tree: nothing was checked')
+if not NO_ID and not os.path.exists(VALS): sys.exit(f'{VALS} is missing: run --collect <old commit> first (or --no-identifiers)')
 paths = [l.split('\t', 1)[1] for l in run('ls-tree', '-r', tree).stdout.decode('utf-8', 'replace').split('\n') if l]
 def grep(*a):
-    out = run('grep', '-l', *a, tree).stdout.decode('utf-8', 'replace')
+    r = run('grep', '-l', *a, tree)
+    if r.returncode > 1: sys.exit('git grep failed: ' + r.stderr.decode('utf-8', 'replace')[:200])  # 1 = no match
+    out = r.stdout.decode('utf-8', 'replace')
     return [l.split(':', 1)[-1] for l in out.split('\n') if l]
 res = {
-    'identifier value': grep('-F', '-f', VALS),
+    'identifier value': [] if NO_ID else grep('-F', '-f', VALS),
     'marketplace name': grep('-i', '-E', NAME),
     'signed JWT': grep('-E', r'eyJhbGci[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}'),
-    'API key / token pattern': grep('-E', r'sk-ant-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}'),
+    'API key / token pattern': grep('-E', r'sk-ant-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}'),
+    'private key': grep('-E', r'BEGIN [A-Z ]*PRIVATE KEY'),
+    'subscription token': grep('-F', '-f', TOKEN) if os.path.exists(TOKEN) and os.path.getsize(TOKEN) else [],
     'session state file': [p for p in paths if re.search(STATE, p)],
     'GQ harness copy': [p for p in paths if re.search(GQ, p)],
 }
 print(f'tree {tree[:10]} files {len(paths)}')
+if NO_ID: print('  NOT checked: identifier values (--no-identifiers)')
+if not os.path.exists(TOKEN): print('  NOT checked: the subscription token (no token file on this machine)')
 bad = 0
 for k, v in res.items():
     print(f'  {len(v):5d}  {k}')
