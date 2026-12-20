@@ -30,6 +30,8 @@ test('a dead relative link is told with its line; what is not a relative link is
   // examples in code or comments are not links
   assert.deepEqual(rules(`${FRONT}\`[c](none.md)\` <!-- [h](none.md) -->\n\`\`\`md\n[f](none.md)\n\`\`\`\n`), []);
   assert.deepEqual(rules(`${FRONT}\`\`\`md\n[f](none.md)\n\`\`\`\n[after](none.md)\n`), ['links:8']);
+  assert.deepEqual(rules(`${FRONT}\`\`\`a\`\`\` inline\n[after](none.md)\n`), ['links:6']); // not the start of a fence
+  assert.deepEqual(rules(`${FRONT}[^1]: note one\n[p](path/to/<name>.md)\n`), []); // a footnote, a placeholder
 });
 
 test('line count and description', () => {

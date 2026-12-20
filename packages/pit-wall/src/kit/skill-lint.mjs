@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Static lint of skills (Issue #6, owner decision 2026-12-20): three facts about each SKILL.md, and nothing more.
-//   links         a relative link whose target does not exist
+//   links         a relative markdown link whose target does not exist (not looked at: HTML href, a target with spaces
+//                 outside <>; an example in indented code is told as if it were a link)
 //   lines         more lines than --max-lines (default 500)
 //   description   the frontmatter is missing or unreadable, or has no `description`
 // It only tells: no score, no badge, and findings never change the exit code (0). Exit 2 = it could not look
@@ -19,7 +20,7 @@ const prose = (text) => {
   let fence = null;
   const blank = (m) => m.replace(/[^\n]/g, ' ');
   return text.replace(/<!--[\s\S]*?-->/g, blank).split('\n').map((l) => {
-    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(l);
+    const m = /^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$/.exec(l);          // ```a``` on one line is inline code, not a fence
     if (fence) { if (m && m[1][0] === fence[0] && m[1].length >= fence.length && !m[2].trim()) fence = null; return ''; }
     if (m) { fence = m[1]; return ''; }
     return l;
@@ -30,14 +31,14 @@ export function deadLinks(text, dir) {
   const out = [];
   const look = (target, index) => {
     let t = target.replace(/^<|>$/g, '');
-    if (!t || /^[a-z][a-z0-9+.-]*:|^\/|^#|[${}]/i.test(t)) return;        // a URL, a site path, an anchor, a placeholder
+    if (!t || /^[a-z][a-z0-9+.-]*:|^\/|^#|[${}<>]/i.test(t)) return;        // a URL, a site path, an anchor, a placeholder
     t = t.replace(/[#?].*$/, '');
     try { t = decodeURIComponent(t); } catch { /* not encoded: taken as written */ }
     if (!existsSync(resolve(dir, t))) out.push({ rule: 'links', line: body.slice(0, index).split('\n').length, message: `link target does not exist: ${t}` });
   };
   const body = prose(text);
   for (const m of body.matchAll(/\]\(\s*(<[^>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+["'(][^\n]*?["')])?\s*\)/g)) look(m[1], m.index);
-  for (const m of body.matchAll(/^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)/gm)) look(m[1], m.index);
+  for (const m of body.matchAll(/^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]*>|\S+)/gm)) look(m[1], m.index);
   return out;
 }
 
