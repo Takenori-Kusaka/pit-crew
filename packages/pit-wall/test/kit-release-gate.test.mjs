@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync as present } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync as present } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1272,4 +1272,27 @@ test('the passed-gate sentence lists every run from the ledger, an earlier pass 
   assert.ok(!statements(v, { harness_version: 'h', model_id: 'm', run: 2 }).some((x) => /門を通った/.test(x)));
   assert.match(renderVerdict(v, { role: 'dev', run: 2, harness_version: 'h', model_id: 'm' }), /門の合格の文は出さない: 台帳に、門 1〜2 回目の全回の行（ハーネスの版つき）が無い/);
   assert.doesNotMatch(renderVerdict(v, { role: 'dev', run: 3, harness_version: 'h@8', model_id: 'm', runs }), /門の合格の文は出さない/);
+});
+
+// ---------------------------------------------------------------- gate 6: stop at the usage limit's answer
+// The saved trials of gate 6 are the material: 31 were answered by the limit (verify-gate6.md §2), 89 were not.
+test('gate 6: usageLimitHit reads the limit notice from a saved trial, and only that', async () => {
+  const { usageLimitHit } = await import('../src/kit/gate-run.mjs');
+  const step = (message, tool_calls) => ({ step_id: 2, source: 'agent', message, ...(tool_calls ? { tool_calls } : {}) });
+  const saved = (...steps) => ({ record: { trajectory: { steps: [{ step_id: 1, source: 'user', message: 'task' }, ...steps] } } });
+  const notice = "You've reached your Fable limit. Switch to another model to continue.";
+  assert.equal(usageLimitHit(saved(step(notice))), notice, 'the first answer is the notice (30 trials of gate 6)');
+  assert.equal(usageLimitHit(saved(step('reading', [{ function_name: 'Read' }]), step(notice), step(notice))), notice, 'cut off on the way (dev-h0022-1 with t3)');
+  assert.equal(usageLimitHit(saved(step('The API client retries when it reaches the rate limit; I added a test for the usage limit.'))), null, 'a text about limits');
+  assert.equal(usageLimitHit(saved(step("Done. Note: the message \"You've reached your Fable limit\" is now translated."))), null, 'the notice quoted inside a text');
+  assert.equal(usageLimitHit(saved({ step_id: 1, source: 'user', message: notice })), null, 'not the agent');
+  assert.equal(usageLimitHit({ record: null }), null);
+  assert.equal(usageLimitHit({ script: 'pass', record: { state: {} } }), null, 'a scripted control has no transcript');
+  // the records themselves, when they are in the checkout
+  const dir = join(ROOT, 'runs/gate6/run/trials/gate');
+  if (present(dir)) {
+    let hit = 0, all = 0;
+    for (const arm of readdirSync(dir)) for (const c of readdirSync(join(dir, arm))) for (const f of readdirSync(join(dir, arm, c)).filter((n) => n.endsWith('.json'))) { all++; if (usageLimitHit(JSON.parse(readFileSync(join(dir, arm, c, f), 'utf8')))) hit++; }
+    assert.deepEqual([all, hit], [120, 31]);
+  }
 });

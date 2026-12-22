@@ -181,6 +181,21 @@ export function lastUtilization(dir) {
   return best?.value ?? null;
 }
 
+// The model's usage limit answered the trial: Claude Code itself writes the notice as the agent's message
+// ("You've reached your Fable limit. Switch to another model to continue."), with no tool call. Gate 6 (2026-11-29)
+// ran 30 more trials after the first such answer because the 7-day reading did not move: the gate stops at the
+// first one instead (verify-gate6.md §6 の 9). Read from the SAVED trial: its steps keep step_id / source / message /
+// tool_calls only (the "<synthetic>" model name of the raw trajectory is not in them; it reaches the trial's
+// model_id only when no step was answered by the model). So the notice is read from the message: a step of the
+// agent that calls no tool and whose text STARTS with the notice. A text that talks about a limit is not one.
+const LIMIT_NOTICE = /^\s*You(?:'|’)ve (?:reached|hit) your [^\n.]{0,60}\blimit\b/i;
+export function usageLimitHit(saved) {
+  const steps = saved?.record?.trajectory?.steps;
+  if (!Array.isArray(steps)) return null;
+  const hit = steps.find((st) => st?.source === 'agent' && !(Array.isArray(st.tool_calls) && st.tool_calls.length) && LIMIT_NOTICE.test(String(st?.message ?? '')));
+  return hit ? String(hit.message).trim().slice(0, 200) : null;
+}
+
 // ---- saved trials ------------------------------------------------------------------------------------------
 export const trialFile = (runDir, t) => join(runDir, 'trials', t.phase, safe(t.arm), t.case, `t${t.trial}.json`);
 export function loadTrials(runDir) {

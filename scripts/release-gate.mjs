@@ -62,7 +62,7 @@ import { cliArgs } from '../packages/pit-wall/src/kit/cli-args.mjs';
 import { scrubHome } from '../packages/pit-wall/src/kit/scrub-home.mjs';
 import { simulatedControls } from '../packages/pit-wall/src/kit/harbor-cases.mjs';
 import { MARK, noGateRunLine, planTrials, renderNotAGateResult, restrictTable, tableProblems, tableSummary, tableUnits } from '../packages/pit-wall/src/kit/release-gate.mjs';
-import { MODEL, allocateRun, checkKnown, checkRead, closeRun, compareDigests, digestOfDigests, simulatedControlWhy, defaultTable, gradeRunDir, graderCommit, guard, harnessVersion, loadCases, readLedger, rulesDigest, runDigests, runTrial, trialFile, uncommitted, writeGrading } from '../packages/pit-wall/src/kit/gate-run.mjs';
+import { MODEL, allocateRun, checkKnown, checkRead, closeRun, compareDigests, digestOfDigests, simulatedControlWhy, defaultTable, gradeRunDir, graderCommit, guard, harnessVersion, usageLimitHit, loadCases, readLedger, rulesDigest, runDigests, runTrial, trialFile, uncommitted, writeGrading } from '../packages/pit-wall/src/kit/gate-run.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // the harness each role is released with (docs/kit-guide.md); --harness / --entry replace it
@@ -250,6 +250,8 @@ for (const t of todo) {
   const s = await runTrial({ root: ROOT, runDir, kase: byId[t.case], t, model, harness: hDir, entry: hEntry, touch, before: g });
   done++;
   say(`    ${s.infra_error ? `INFRA FAILURE (counts as a failure): ${s.infra_error}` : 'saved'} in ${s.wall_seconds} s`);
+  const limit = usageLimitHit(s);
+  if (limit) { stopped = `the model usage limit answered this trial (${limit}); no further trial is started until it resets`; break; }
 }
 const left = todo.filter((t) => !existsSync(trialFile(runDir, t)) && !existsSync(trialFile(runDir, t).replace(/\.json$/, '.started'))).length;
 if (stopped) say(`STOPPED before the next trial: ${stopped}. ${left} trial(s) left. ${drifted ? 'This run cannot be continued: start a new run' : `Start again with: node scripts/release-gate.mjs ${role} --run-dir ${relative(ROOT, runDir).replace(/\\/g, '/')} (and the same other options)`}`);

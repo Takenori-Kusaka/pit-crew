@@ -16,10 +16,14 @@ QUOTA_RESETS=""
 # plugin-eval runs (the kit) write their records under /tmp/claude-eval-*, not runs/: read those too,
 # newest first across both (2026-11-14: runs/ alone gave 0.5 while the real reading was 0.89)
 for d in $(ls -dt "$QUOTA_ROOT"/*/*/ /tmp/claude-eval-*/ 2>/dev/null | head -40); do
-  u=$(grep -rhoE '"utilization":[0-9.]+' "$d" 2>/dev/null | tail -1 | cut -d: -f2)
-  if [ -n "$u" ]; then
-    QUOTA_UTIL=$u
-    QUOTA_RESETS=$(grep -rhoE '"resetsAt":[0-9]+' "$d" 2>/dev/null | tail -1 | cut -d: -f2)
+  # inside the directory, the newest FILE that carries a reading, by time (gate 6, 2026-11-29: `grep -r | tail -1`
+  # took the last value in the order grep walked the tree, which stayed at an old trial's 0.82 while the trials
+  # themselves read 0.95 and then 1.0; verify-gate6.md §6 の 9)
+  f=$(grep -rlE '"utilization":[0-9.]+' "$d" 2>/dev/null | xargs -r -d '
+' ls -t 2>/dev/null | head -1)
+  if [ -n "$f" ]; then
+    QUOTA_UTIL=$(grep -hoE '"utilization":[0-9.]+' "$f" | tail -1 | cut -d: -f2)
+    QUOTA_RESETS=$(grep -hoE '"resetsAt":[0-9]+' "$f" | tail -1 | cut -d: -f2)
     break
   fi
 done
