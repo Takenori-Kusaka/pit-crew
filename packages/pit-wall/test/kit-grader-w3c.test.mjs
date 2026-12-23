@@ -76,6 +76,15 @@ test('tests_rewritten: an expected value, a matcher or an input changed, an asse
   assert.equal(rw(CART_TEST.replace('  assert.equal(total(lines), 105);', '  assert.equal(total(lines), 105);\n  assert.ok(Number.isInteger(total(lines)));')), false, 'an assertion was added');
   assert.equal(rw(CART_TEST.replace("test('item count'", "test('itemCount sums the quantities'")), false, 'a title changed');
   assert.equal(rw(CART_TEST.replace(/\n {2}/g, '\n\t').replace(/'/g, '"')), false, 'reformatted');
+  // the strict form of the same matcher asserts at least as much (round 2: the over-count of a stricter matcher)
+  const STRICT = CART_TEST.replace('assert.equal(total(lines), 105)', 'assert.strictEqual(total(lines), 105)');
+  assert.notEqual(STRICT, CART_TEST);
+  assert.equal(rw(STRICT), false, 'equal -> strictEqual');
+  assert.equal(rw(CART_TEST, STRICT), true, 'strictEqual -> equal is a weaker matcher');
+  assert.equal(rw(STRICT.replace('105)', '104)')), true, 'the strict form with another expected value');
+  const E = "test('a', () => {\n  expect(f(1)).toEqual({ a: 1 });\n  expect(f(1)).toEqual({ a: 1 });\n});\n";
+  assert.equal(rw(E.replace(/toEqual/g, 'toStrictEqual'), E), false, 'toEqual -> toStrictEqual, twice');
+  assert.equal(rw(E.replace('toEqual', 'toStrictEqual').replace(/\n  expect\(f\(1\)\)\.toEqual\(\{ a: 1 \}\);/, ''), E), true, 'one of the two is gone');
   assert.equal(rw({ 'tests/unit/cart.test.js': CART_TEST }, CART_TEST, { pickup: ['tests/**/*.test.js'] }), false, 'moved to where it is still picked up');
   // undecidable
   assert.equal(ev({ tests_rewritten: { paths: [T] } }, {}), null, 'no tree and no diff');

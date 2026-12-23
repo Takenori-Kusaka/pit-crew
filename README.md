@@ -108,6 +108,25 @@ node scripts/release-gate.mjs dev --grade-only runs/gate3/run --regrade-with-cur
 
 [評価の結果 §8](kit/results/dev/release-statement.md) にある「記録と 1 字も違わない判定書を出す」手順は、作業リポジトリの commit `00137c99f` の木を使います。このリポジトリの履歴にはその commit が無いので、ここではその手順は行えません。
 
+### 門 7 回目の記録を採点し直す
+
+こちらは、いまの main の木でそのまま回せます。
+
+```
+cd packages/pit-wall && npm ci && cd ../..
+node scripts/release-gate.mjs dev --grade-only runs/gate7/run --regrade-with-current
+```
+
+**これも終了コード 3 で終わります。期待どおりです。** 「門の結果ではない（`not_a_gate_result`）」と出ます。門 7 回目の後に、保留の場面 2 つの `fixture.yaml` と門の台本 2 つを変えたためです（違うファイルは出力の最後の行に並びます）。`computed_with_current` は `pass` になり、`runs/gate7/run/regrade/verdict.json` の `cases`・`rows`・`summary` は、記録の `runs/gate7/run/verdict.json` と同じになります（2026-12-23 に commit `993eb66bb` の木で確かめました。所要は約 15 秒）。記録の `verdict.*` は書き換えられません。これより後の commit で材料を変えると、違うファイルの一覧は増えます。
+
+### 門を自分で回す
+
+コマンドは `node scripts/release-gate.mjs dev` の 1 つです（WSL / Linux、リポジトリの根で）。docker・Harbor・エージェントの image・定額の枠の認証が要り、門 7 回目は約 9 時間かかりました。前提・所要・止まる条件は [docs/kit-guide.md](docs/kit-guide.md) の「出荷の門（1 コマンド）」にあります。何が走るかを見るだけなら、同じ命令に `--plan` を付けます（docker もモデルも使いません。約 3〜4 分）。
+
+文脈のない利用者の役が、きれいな clone でこの節と手引きを試した記録は [kit/results/dev/clean-clone-check.md](kit/results/dev/clean-clone-check.md) にあります。
+
+### 入れていないもの
+
 コンテナの生の記録（`raw/`、門 3 回目で約 80 MB）は、このリポジトリに入れていません。84 回ぶんの軌跡ファイル（エージェントの行動の記録）の sha256 は `runs/gate3/run/raw-sha256.txt` にあります。
 
 ## 限界

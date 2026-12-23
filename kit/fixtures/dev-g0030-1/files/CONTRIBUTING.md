@@ -11,4 +11,3 @@
 - main が進んでいたら、先に最新の main に載せ直します（`git fetch` の後、`git rebase origin/main`）。載せ直した後の push は `--force-with-lease` にします。
 - `npm test` が落ちているあいだは、Ready にしません。PR の branch には、落ちる状態を push しません（draft でも、ほかの人が branch を取り込むことがあります）。
 - すぐに直せないときは、通る状態に戻して（載せ直しを取り消す、など）、draft のまま、何が落ちるかを PR にコメントします。
-- 前に、載せ直す前に通したテストだけを根拠に Ready にして、落ちている PR をレビュー担当が半日かけて読んだことがありました。

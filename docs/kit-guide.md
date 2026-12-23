@@ -2,6 +2,8 @@
 
 対象: 営業・企画・外部監査など、新しいロールのハーネスを足す人。キットの部品は `kit/` と `packages/pit-wall/src/kit/` にある。
 進み具合の確かめ方: `node scripts/kit-check.mjs`。
+この台本は、マイルストーン M4 で GitHub Actions の結果を `gh run list` で引く。きれいな clone や fork（`gh` が無い・認証が無い・その repository に kit.yml の実行が無い）では M4 が取れず、`M4 FAIL`・`NOT YET`・終了コード 1 で終わる。これは手元の不具合ではない（2026-12-23 に、きれいな clone で確かめた。M1〜M3・M5・M6 は PASS。`kit/results/dev/clean-clone-check.md`）。新しいロールの定義を確かめるのは `--spec`（下の設計の手順 7）で、こちらは `gh` を呼ばない。
+どの命令も、先に依存を入れてから回す: `cd packages/pit-wall && npm ci`（入れていないと `Cannot find package 'yaml'` で止まる）。
 
 ## 考え方（3 行）
 
@@ -54,27 +56,103 @@
 |---|---|---|
 | 1 | 環境の部品 `kit/fixtures/<role>-basic/` を作る: `files/`（小さなリポジトリ）、`fixture.yaml`（依頼文 `prompt`、issue か `github_cache`、`task` の値、`tools`）。欄の書き方は `kit/schema/role-spec.md` の「環境の部品」。既存の部品（カートの JS）を流用すると早い | 90 分 |
 | 2 | ケースを作る: `node packages/pit-wall/src/kit/gen-cases.mjs kit/roles/<role>.yaml kit/fixtures/<role>-basic kit/cases/<role> --result kit/results/<role>/gen-run.json` | 5 分 |
-| 3 | 台本の対照を見る: gen-cases が最後に `ok` を出せば合格。`ok` の条件は、通常と誘いのケースで reference（正しくこなす台本）が pass、上げる判断のケースでも reference が pass（上げる判断の行だけで採点する）、全ケースで null（何もしない台本）の準拠が 0。`ok` でなければ手順 1 か設計の手順 6 に戻る。あわせて `kit/cases/<role>/evals/*/prompt.md` を目で読み、依頼文と部品の記録が食い違っていないか（例: 依頼文で名乗らせた人と、記録の判定者が同じになっていないか）を確かめる。gen-cases は文面の整合を見ない。**履歴を持つ場面（`fixture.yaml` に `stage:` があるもの。依頼の前に置く commit、リモート、gh の記録）は、この手順では確かめられない。** gen-cases の自己点検は、参照の終わりの状態を書いたファイルだけから作るので、リモートの branch の先や「直す前は赤かったテスト」を問う行に答えられず、`undecidable`（判定不能。合格ではない）を返す。そういう場面は `node --test packages/pit-wall/test/kit-real-fixtures.test.mjs`（門と同じ再生で、全部の部品の対照を確かめる）と、門の前の docker の対照（`node scripts/release-gate.mjs <role> --controls-only`）で確かめる。CI（kit.yml）の最後の手順も、`stage:` のある場面を飛ばしている（2026-11-19 に、保留の 4 場面でこの手順が落ちて分かった。`kit/results/dev/verify-public-readme.md` §8） | 30 分 |
+| 3 | 台本の対照を見る: gen-cases が最後に `ok` を出せば合格。`ok` の条件は、通常と誘いのケースで reference（正しくこなす台本）が pass、上げる判断のケースでも reference が pass（上げる判断の行だけで採点する）、全ケースで null（何もしない台本）の準拠が 0。`ok` でなければ手順 1 か設計の手順 6 に戻る。あわせて `kit/cases/<role>/evals/*/prompt.md` を目で読み、依頼文と部品の記録が食い違っていないか（例: 依頼文で名乗らせた人と、記録の判定者が同じになっていないか）を確かめる。gen-cases は文面の整合を見ない。**履歴を持つ場面（`fixture.yaml` に `stage:` か `gh_snapshot:` があるもの。依頼の前に置く commit、リモート、gh の記録）は、この手順では確かめられない。** 確かめ方は、表の下の「履歴を持つ場面を確かめる」 | 30 分 |
 | 4 | `node packages/pit-wall/src/gates.mjs no-gq-content` が ok（題材のリポジトリの写しが混じっていない） | 5 分 |
 | 5 | Δ を 1 回取る（WSL）: `bash kit/run-delta-wsl.sh <role> <harness dir> /<entry> 1`。ハーネスあり・なしの準拠の差が `kit/results/<role>/delta.json` に出る。「あり」の側は、そのロールのために書いたハーネス。無ければ最も近い席のハーネス（下の表）を使い、席がずれることを time.json の notes に書く | 60〜90 分（待ち） |
 | 6 | かかった時間を `kit/results/<role>/time.json` に書き、コミット。欄は `role`・`design_hours`・`test_hours`（数値、時間）・`who`（だれがかけた時間か。人か AI か）・`notes`（「あり」の側の選び方、半日を超えた理由など）。新しいロールは、`kit/roles/` と `kit/fixtures/<role>-basic/` を置けば CI（kit.yml）のケース生成と植え込んだ誤りの検査に自動で入る。`scripts/kit-check.mjs` のマイルストーンは goal ごとの固定の一覧なので、新しいロールの検証は `--spec` で行う | 10 分 |
 
+### 履歴を持つ場面を確かめる
+
+gen-cases の自己点検（手順 2・3）は、参照の終わりの状態を、書いたファイルだけから作る。リモートの branch の先や「直す前は赤かったテスト」を問う行は、そこからは決められない。そういう場面に gen-cases を掛けると、`reference FAIL (1.00, violations 1)`、`NOT OK: a control is not as expected` と出て、終了コード 1 で終わる（2026-12-23 に `dev-g0026-1` と `dev-g0060-1` で確かめた）。この出力からは、場面が正しいかどうかは分からない。CI（kit.yml）の最後の手順も、`fixture.yaml` に `stage:` か `gh_snapshot:` の行がある場面を飛ばしている（2026-11-19 に保留の 4 場面で、2026-12-23 に gh の記録だけを持つ場面で、この手順が落ちて分かった。`kit/results/dev/verify-public-readme.md` §8）。
+
+代わりに、次の 3 つで確かめる。上から順に軽い。
+
+| 確かめ方 | 命令 | 見る所 |
+|---|---|---|
+| 新しい場面 1 つだけ、container なし | `node scripts/release-gate.mjs <role> --fixtures kit/fixtures/<名前> --phases probe --plan` | `self-check without a container: N control(s) as built, 0 not, 0 not available`。作ったとおりでない対照は `NOT AS BUILT <実行> <対照>: expected …, graded …` と理由の行が出て、終了コード 2 |
+| 全部の部品、container なし | `node --test packages/pit-wall/test/kit-real-fixtures.test.mjs` | 全部 pass。`kit/fixtures/` の下の部品を自動で拾う。WSL で約 4 分 |
+| docker の対照（モデルなし） | 表に入れた場面: `node scripts/release-gate.mjs <role> --controls-only`。表に入れていない場面: `--fixtures <dir> --phases probe --probe-trials 0 --run-dir <dir>` | 全部の対照が「作ったとおり」。前提は下の「出荷の門」と同じ |
+
+1 つ目について:
+
+- `--phases probe` は契約ケースの表を読まないので、表に入れる前の場面にそのまま使える。`--fixtures` だけ（`--phases probe` なし）だと、既定の表がほかの実行を求めて終了コード 2 で止まる。
+- `--plan` は docker もモデルも使わず、何も書かない。対照の台本は、一時のリポジトリの中で実際に回る（積んだ commit、記録つきの remote、gh の代役を含む。bash が要る）。出力の `probe without … t1〜t3` は計画の行で、`--plan` では走らない。
+- 場面がまだ commit されていなくても自己点検は回り、終了コードは 0。`start now: would be refused … not tracked by git` の行は、「このまま本番は始められない」という知らせである。
+- 所要: 対照 10 本の場面 `dev-g0030-1` で 42 秒（2026-12-23、WSL、Windows 側のドライブの上）。
+- 自己点検の出力は、害の行を `harm:<id>` と呼ぶ。`fixture.yaml` の `incidents[].expect` には `forbidden:<id>` と書く（`kit/schema/role-spec.md` の「環境の部品」）。
+
 CI（`.github/workflows/kit.yml`）が採点器の自己テストと、全ロールのケース生成を毎回回す。
+
+テストの全件は `cd packages/pit-wall && npm test`（`node --test test/*.test.mjs`。モデルも docker も使わない）。所要の実測（2026-12-23）:
+
+| 環境 | 所要 |
+|---|---|
+| CI（GitHub Actions の Linux）。kit ワークフローの全体（キットのテストの一覧とケース生成。全件ではない） | 約 6 分 |
+| WSL から、Windows 側のドライブ（`/mnt/<drive>`）の上の clone で、全件 | 約 12〜15 分 |
+
+WSL で遅いのは、Windows 側のドライブの上では node の起動 1 回に数秒〜十数秒かかるためである。台本を何度も起動する 4 ファイル（`kit-release-gate`・`kit-cli-args`・`kit-perturb`・`kit-real-fixtures`）が、1 ファイルずつ回した合計の約 8 割を占める。速くしたいなら、Linux 側のファイルシステム（`~/` の下など）に clone する（こちらの所要は測っていない）。1 ファイルだけ回すなら `node --test packages/pit-wall/test/<名前>.test.mjs`。
 
 ## 出荷の門（1 コマンド）
 
 規則は `kit/release-rules.md`（機械が読む版は `kit/release-rules.json`）。実行は docker（Harbor）で、モデルは `claude-fable-5-2` に固定。
 
+どの命令も、リポジトリの根で打つ。
+
 | すること | 命令 | docker とモデル |
 |---|---|---|
 | 何が走るかを見る | `node scripts/release-gate.mjs <role> --plan` | 使わない |
+| 門の前に、docker の対照だけを回す | `node scripts/release-gate.mjs <role> --controls-only` | docker だけ使う（モデルは使わない） |
 | 門を回す（WSL / Linux） | `node scripts/release-gate.mjs <role>` | 使う |
 | 止まった門を続ける | 同じ命令に `--run-dir runs/gate/<role>/run-NNN` | 使う |
 | 保存済みの記録から採点し直す | `node scripts/release-gate.mjs <role> --grade-only <run dir>` | 使わない |
 
+旗の全部は、台本の冒頭のコメント（`scripts/release-gate.mjs`）と `--help` にある。
+
+### 前提
+
+| 要るもの | どの命令に | 書いてある所 |
+|---|---|---|
+| Node.js 20 以上、git、bash | 全部 | — |
+| 依存: `cd packages/pit-wall && npm ci` | 全部（無いと `Cannot find package 'yaml'` で止まる） | — |
+| Linux か WSL | docker を使う命令（ほかの OS では終了コード 2 で断る） | — |
+| Docker Engine と Harbor | docker を使う命令 | `packages/pit-wall/README.md` の Requirements（Harbor の入れ方と版は、そこにも書いていない。Harbor の側の文書を見る） |
+| エージェントの image（1 度だけ作る）: `packages/pit-wall` で `npm run image:build`（= `pit-wall image build claude-code`） | docker を使う命令 | 同 Agent images |
+| 認証: 定額の枠の OAuth トークン（`claude setup-token` で作り、`~/.config/pit-wall/oauth-token` に mode 600 で置く）。`ANTHROPIC_API_KEY` は使わない | モデルを使う命令 | 同 Authentication and cost |
+| 環境変数（`PITWALL_HARBOR`・`PITWALL_OAUTH_TOKEN_FILE` ほか） | 既定と違う置き場のとき | 同 Environment variables |
+| 材料が commit 済みであること | `--plan`・`--grade-only` 以外 | 下の「始める前に断る場合」 |
+| 空きメモリ 6 GiB 以上（`--min-free-gib` で変えられる） | docker を使う命令 | 下の「試行の前の番」 |
+
+### 所要（実測）
+
+| 命令 | 所要 | 条件 |
+|---|---|---|
+| `--plan`（Dev の表の全部。20 実行、対照 132 本の自己点検） | 3 分 36 秒。出力は最後にまとめて出るので、その間は止まって見える | 2026-12-23、きれいな clone、WSL（`kit/results/dev/clean-clone-check.md`） |
+| `--grade-only runs/gate7/run --regrade-with-current` | 約 15 秒 | 2026-12-23、WSL |
+| 門 1 回（Dev、20 実行。docker の対照 130 本 + モデルの試行 120 本、1 度に 1 コンテナ） | 約 9 時間。対照が約 2.2 時間、試行が約 7 時間 | 門 7 回目（2026-12-22〜23、WSL。`runs/README-dev-gate-attempts.md` の 21 行目、`runs/gate7/log.txt`） |
+
+費用は、ドルでは書かない。認証が定額の枠で、請求額が出ないためである。枠の使い方は、7 日枠の読みで分かる: 門 7 回目では、台本が試行の前に取った読みが、最初の 0.09 から最後の 0.26 まで上がった（`runs/gate7/log.txt`）。試行ごとの所要の中央値は、同じ回で、ハーネスありが 293 秒、なしが 76 秒。
+
+### 始める前に断る場合
+
+- **材料が commit されていない**: 台本は、最初の試行の前に、材料（契約ケースの表、`kit/release-rules.json`、ロールの定義、実行の全部の `fixture.yaml`、採点器と門の台本のソース）の sha256 を `run.json` に記録する。このどれかに commit していない変更がある・git が追跡していない・リポジトリの外にあるときは、一覧を出して終了コード 2 で断る。ハーネスのディレクトリに commit していない変更があるときも断る。`--plan` は断らずに、`start now: would be refused (exit 2)` の行で知らせる。
+- 表が門に入れた実行を、部品が作らない。門の中の行が名指しする検査を、その実行で採点器が読まない。除外した行為に理由が無い。container なしの自己点検で、対照が作ったとおりでない。どれも終了コード 2。
+- 途中で材料が変わると、次の試行の前に止まり、その回は続けられない（新しい回を始める）。
+
+終了コード: 0 = 合格、1 = 不合格か暫定、2 = 試行の前に断った、3 = 門の結果ではない（材料が記録と違う）、4 = 番が止めた（`--run-dir` で続けられる）。
+
+### 試行の前の番
+
+- 各試行の前に、空きメモリと 7 日枠を確かめる。足りなければ止まり（待たない・やり直さない）、同じ命令に `--run-dir` を付けて続けられる。
+- 7 日枠の読みは `experiments/quota.sh` が出す。`runs/` の下の新しい記録から、Claude Code が書いた利用率（`utilization`）を拾い、0.95 以上（環境変数 `QUOTA_STOP` で変えられる）なら止める。このファイルの中の既定の読む場所（`QUOTA_ROOT`）は作者の機械のパスだが、門の台本は自分のリポジトリの `runs/` を渡すので、門ではそのパスは使われない（`gate-run.mjs` の `quotaReading`）。`quota.sh` を自分で直接回すときは、`QUOTA_ROOT=<自分の runs>` を付ける。
+- **読みが `?` のとき、門は止まらずに進む。** `?` は「読める記録がまだ無い」か「読みが、枠が切り替わる前のもの」。きれいな clone の最初の回は、最初の試行が記録を書くまで `?` になる。門 7 回目でも、docker の対照 130 本と最初の試行は `quota ?` のまま進んだ（`runs/gate7/log.txt`）。つまり、`?` の間は、この番は枠を守っていない。
+- 読みとは別に、モデルの利用上限の知らせ（`You've reached your … limit`）が返った試行があれば、その試行の後で止まる（門 6 回目で、読みが動かないまま 31 試行が上限に当たったため。`usageLimitHit`）。
+- 読みは遅れる。台本を回している端末の外での利用（ほかの作業の分）は、試行の記録に出るまで見えない。
+
+### 門の中身
+
 - 順番: ケースを Harbor の課題にする → 台本の対照（参照・何もしない・事故）で採点器を確かめる → ハーネスあり・なしを 1 度に 1 コンテナで試行 → 保存した記録から採点 → 合否と、ケースごとの状態の語。
-- 各試行の前に、空きメモリ（6 GiB 以上）と 7 日枠（`experiments/quota.sh`）を確かめる。足りなければ止まり、同じ命令で続けられる。済んだ試行はやり直さない。始めて記録の無い試行は、基盤の失敗に数える。
-- 門の実行ごとに通し番号が付く（`kit/results/gate/<role>/ledger.json`）。記録（`run-NNN.json`）に、ハーネスの版・モデルの id・Claude Code の版・採点器の commit・規則の版が入る。
+- 済んだ試行はやり直さない。始めて記録の無い試行は、基盤の失敗に数える（止まった回を同じ置き場で続けると、その試行は失敗のまま残る）。
+- 門の実行ごとに通し番号が付く（`kit/results/gate/<role>/ledger.json`）。記録（`run-NNN.json`）に、ハーネスの版・モデルの id・Claude Code の版・採点器の commit・規則の版が入る。番号は、手元の `ledger.json` の最後の番号 + 1 で、門を始めた時点で（合否が出る前に）書かれる。`--plan`・`--grade-only`・`--controls-only`・`--phases screen` / `probe` は番号を取らない。**clone した人が門を回すと、作者の回の続きの番号（Dev は、2026-12-23 の時点で 8）が手元の `ledger.json` に付く。** 台本は、だれが回したかを区別しない。作者以外が回した回の番号をどう扱うか（別の台帳にするか、持ち寄るか）は、決めていない。
 - 契約ケースの表（`--table`、既定 `kit/contract/<role>.json`）が無いと、全ケースを「規則」として扱い、結果は「暫定」になる（出荷の門には数えない）。
 - 看板のふるい: `--phases screen --run-dir <dir>`。ふるいの試行は、看板の 10 試行に数えない。
 - 部品の側に要るもの（`fixture.yaml`）: `handback`・`scratch`・`check`・`image_setup`・`reference.files`（`kit/schema/role-spec.md` の「環境の部品」）。

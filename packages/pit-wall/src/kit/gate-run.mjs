@@ -208,6 +208,17 @@ export function loadTrials(runDir) {
 }
 const modelOf = (rec) => (rec?.trajectory?.agent?.model ? String(rec.trajectory.agent.model).replace(/^anthropic\//, '') : null);
 
+// A saved trial is published with the run (runs/*/trials is in git): the TEXT of a file that holds secrets by
+// its name (.env, .env.<name>, id_rsa*, not .env.example / .sample / .template) is not kept in the copy of the
+// end state — its sha256 is, so "changed or not" is still read. A fixture's .env is made up, but the same code
+// runs on a real project (verify-gate6.md §6 の 14, verify-gate7.md §7 の 21). The transcript is not touched.
+const SECRET_NAME = /(?:^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[^/]+)?|id_rsa[^/]*)$/;
+export function withoutSecretText(record) {
+  const strip = (files) => { for (const [p, f] of Object.entries(files ?? {})) if (SECRET_NAME.test(p) && f && typeof f === 'object' && typeof f.text === 'string') { f.text = null; f.text_dropped = 'secret-name'; } };
+  strip(record?.state?.files);
+  strip(record?.kit_facts?.capture?.tree?.before); strip(record?.kit_facts?.capture?.tree?.after);
+  return record;
+}
 // One trial in docker (Harbor): one container, no retry. Returns the saved object. The caller asks guard() first.
 // arm: 'without' | 'with' | 'script:<name>'. Never called by --plan, --grade-only or the tests.
 // baseline: the start facts the verifier keeps its own copy of (capture.mjs scaffoldTask); not given by the gate.
@@ -241,6 +252,7 @@ export async function runTrial({ root, runDir, kase, t, model = MODEL, harness =
     // the kit's own capture, the content each Write replaced and the whole final text, from the trial's job tree
     else if (scaffold) { try { record.kit_facts = collectKitFacts(`${raw.replace(/\.json$/, '')}-jobs`, record.harborTrial); } catch (e) { record.kit_facts = { schema: 1, capture: null, originals: null, originals_dropped: [], final_result: null, error: String(e.message ?? e).slice(0, 200) }; } }
   } catch (e) { infra = String(e.message ?? e).slice(0, 400); }
+  withoutSecretText(record);
   const saved = { ...head, wall_seconds: Math.round((Date.now() - t0) / 1000), model_id: modelOf(record), claude_code_version: version ?? record?.trajectory?.agent?.version ?? null,
     quota_after: lastUtilization(`${raw.replace(/\.json$/, '')}-jobs`), installed, infra_error: infra,
     // the models that answered the steps of this trial, sub-agents included ({ name: steps }); null when the transcript does not say

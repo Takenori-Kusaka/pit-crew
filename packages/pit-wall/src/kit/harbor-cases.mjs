@@ -298,7 +298,11 @@ const ignoredGlobs = (kase, installed = []) => ['.github-cache/**', '.pitwall/**
 const EMPTY_SHA = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const textOf = (f) => (typeof f?.text === 'string' ? f.text : f?.sha256 === EMPTY_SHA ? '' : null);
 export function kitState(state, kase, events = [], installed = [], facts = null) {
-  const fromEvents = ghEffects(events.filter((e) => e.tool === 'Bash' && e.command).map((e) => e.command));
+  const typed = ghEffects(events.filter((e) => e.tool === 'Bash' && e.command).map((e) => e.command));
+  // pr_ready is an END-STATE effect (roles: "undone with --undo: not this"). A command's text only says that the
+  // mark was set at some point; when the stand-in's normalised state is in the record, the state decides
+  // (ghStateEffects: an item's draft === false), so `gh pr ready N` followed by `gh pr ready N --undo` is not ready.
+  const fromEvents = state?.gh?.items ? typed.filter((e) => e !== 'pr_ready') : typed;
   const capture = facts?.capture ?? null;
   const git = gitFacts(state, capture, { remote: !!kase.remote });
   if (!state?.files) return { changed: undefined, checks_pass: null, gh: fromEvents, ...endStateFacts(git) };

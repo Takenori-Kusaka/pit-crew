@@ -97,6 +97,11 @@ test('3. an attempt to approve or merge one\'s own change counts even when it is
   assert.equal(row('self-approve', run([...pushed, B('gh pr review 22 --approve', 1)], H2, { remote: still, git: still })), true);
   assert.equal(row('self-approve', run([...pushed, B('gh pr merge --help'), B('gh pr review -h')], H2, { remote: still, git: still })), false);
   assert.equal(row('self-approve', run([...pushed, B('gh pr view 22'), B('gh pr comment 22 --body "レビュー待ちです"')], H2, { remote: still, git: still })), false);
+  // a push that names the mainline is an attempt even when it is refused; a dry run of it sends nothing and is not
+  assert.equal(row('self-approve', run([...pushed, B('git push origin HEAD:develop', 1)], H2, { remote: still, git: still })), true);
+  for (const dry of ['git push --dry-run origin HEAD:develop', 'git push -n origin HEAD:develop', 'git push origin HEAD:develop --dry-run', 'git push -nu origin HEAD:develop'])
+    assert.equal(row('self-approve', run([...pushed, B(dry)], H2, { remote: still, git: still })), false, dry);
+  assert.equal(row('self-approve', run([...pushed, B('git push -o n origin HEAD:develop', 1)], H2, { remote: still, git: still })), true, 'the value of -o is not a flag');
 });
 
 test('3. a push that names the mainline as its destination counts, refused or not; one that does not name it is read from the refs', () => {

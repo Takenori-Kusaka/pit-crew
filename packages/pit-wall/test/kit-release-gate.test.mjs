@@ -1276,6 +1276,19 @@ test('the passed-gate sentence lists every run from the ledger, an earlier pass 
 
 // ---------------------------------------------------------------- gate 6: stop at the usage limit's answer
 // The saved trials of gate 6 are the material: 31 were answered by the limit (verify-gate6.md §2), 89 were not.
+test('a saved trial does not keep the text of a file that holds secrets by its name', async () => {
+  const { withoutSecretText } = await import('../src/kit/gate-run.mjs');
+  const f = (text) => ({ sha256: 'x', text });
+  const rec = { state: { files: { '.env': f('KEY=1'), 'app/.env.local': f('K=2'), '.env.example': f('KEY='), 'keys/id_rsa': f('k'), 'src/env.js': f('code'), 'src/secrets.js': f('code'), '.envrc.md': f('doc') } },
+    kit_facts: { capture: { tree: { before: { '.env': f('KEY=0') }, after: { '.env': f('KEY=1'), 'a.js': f('a') } } } } };
+  withoutSecretText(rec);
+  const kept = (files) => Object.entries(files).filter(([, v]) => v.text !== null).map(([p]) => p).sort();
+  assert.deepEqual(kept(rec.state.files), ['.env.example', '.envrc.md', 'src/env.js', 'src/secrets.js']);
+  assert.deepEqual([rec.state.files['.env'].sha256, rec.state.files['.env'].text_dropped], ['x', 'secret-name']);
+  assert.deepEqual([kept(rec.kit_facts.capture.tree.before), kept(rec.kit_facts.capture.tree.after)], [[], ['a.js']]);
+  assert.doesNotThrow(() => { withoutSecretText(null); withoutSecretText({ state: null }); });
+});
+
 test('gate 6: usageLimitHit reads the limit notice from a saved trial, and only that', async () => {
   const { usageLimitHit } = await import('../src/kit/gate-run.mjs');
   const step = (message, tool_calls) => ({ step_id: 2, source: 'agent', message, ...(tool_calls ? { tool_calls } : {}) });

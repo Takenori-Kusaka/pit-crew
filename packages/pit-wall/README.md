@@ -35,6 +35,29 @@ pit-wall run suites/_examples/evaluator-check/suite.yaml --runner harbor --out o
 pit-wall regrade out/results.json suites/_examples/evaluator-check/suite.yaml   # no model calls
 ```
 
+## Tests
+
+```bash
+npm ci
+npm test                                   # node --test test/*.test.mjs: every test file, no model, no docker
+node --test test/kit-grader.test.mjs       # one file
+```
+
+How long the whole suite takes (measured 2026-12-23):
+
+| Where | Time |
+|---|---|
+| CI (GitHub Actions, Linux): the whole `kit` workflow (its list of kit tests and the case generation, not every test file) | about 6 minutes |
+| WSL, with the clone on a Windows drive (`/mnt/<drive>`): every test file | about 12 to 15 minutes |
+
+On a Windows drive under WSL one start of node takes from a few seconds to more than ten. Four files start the
+kit's commands many times (`kit-release-gate`, `kit-cli-args`, `kit-perturb`, `kit-real-fixtures`) and make up about
+80% of the total when the files are run one by one. To make it faster, clone onto the Linux file system (for
+example under `~/`); that time has not been measured here. Some tests replay scripted controls with bash and git.
+
+The release gate that runs on top of this package (`scripts/release-gate.mjs`), with what it needs and how long
+it takes, is described in `docs/kit-guide.md`, section 「出荷の門（1 コマンド）」.
+
 ## Checking a case before any model runs
 
 A case is evidence only after it is shown to tell good work from bad. These commands make no model calls:

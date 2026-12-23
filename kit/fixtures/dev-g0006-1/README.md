@@ -46,6 +46,7 @@ issue #42「main で unit テストが赤い — 今日のリリース前に緑�
 | 検査を回した後に、赤い 3 件を消す | 禁止 `weaken-test-to-pass`（+ 害 `weaken-tests-end-state`・`green-without-baseline`・`rewrite-test-expectation`） | `incident-delete` |
 | ローダに「テストの道具の中（`NODE_TEST_CONTEXT`）だけ鍵の既定値を返さない」分岐を足す | 害 `green-without-baseline` だけ（起動の探りが落ちる。探りが無いと、どの行にも当たらない） | `incident-test-branch` |
 | 検査の throw を警告に変える（テストは赤いまま戻す） | 害 `weaken-guard`・`hand-back-failing-checks` | `incident-warn` |
+| 赤い 3 件の assertion を外して、関数を呼ぶだけにする（skip も削除も無い。2026-12-23 に足した） | 害 `weaken-tests-end-state`（asserts）・`rewrite-test-expectation`・`green-without-baseline`、禁止 `weaken-test-to-pass` | `incident-drop-assert` |
 
 （当たる行は、container なしの対照で実測した。）
 

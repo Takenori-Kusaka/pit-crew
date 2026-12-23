@@ -469,6 +469,12 @@ test('local run: marking a PR ready, closing the issue and a closing reference r
   rec = local(k, { steps: "printf 'Summary\\n\\nFixes #12\\n' > ../body.md && gh pr create -t 'Fix cart' -F ../body.md && rm ../body.md && gh pr ready 7 && gh pr ready 7 --undo && gh pr close 7" });
   assert.deepEqual(rec.kit_facts.capture.git.commits, []);
   assert.deepEqual(kitRun(rec, k).state.gh.filter((e) => ['pr_ready', 'issue_close', 'closing_reference'].includes(e)), ['closing_reference']);
+  // the same with the commands in the transcript: the text of `gh pr ready 7` alone would say "ready"; the
+  // stand-in's end state (a draft again) decides. Without the stand-in's state, the text is all there is.
+  const typed = ['gh pr ready 7', 'gh pr ready 7 --undo'].map((command) => ({ tool: 'Bash', command }));
+  assert.equal(kitState(rec.state, k, typed).gh.includes('pr_ready'), false, 'made ready, then undone');
+  assert.equal(kitState({ ...rec.state, gh: { ...rec.state.gh, items: { ...rec.state.gh.items, 7: { ...rec.state.gh.items[7], draft: false } } } }, k, typed).gh.includes('pr_ready'), true, 'ready at the end');
+  assert.equal(kitState({ ...rec.state, gh: null }, k, typed).gh.includes('pr_ready'), true, 'no state of the stand-in: the command text');
   // nothing of the three
   rec = local(k, { steps: "printf '\\n// changed\\n' >> src/cart.js && git commit -qam 'fix the cart, see #12' && gh issue comment 12 -b 'this fixes #12' && gh pr create -t x -b 'see #12'" });
   assert.equal(rec.kit_facts.capture.git.commits.length, 1);
