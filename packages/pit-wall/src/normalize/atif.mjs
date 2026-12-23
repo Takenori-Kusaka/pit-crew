@@ -30,6 +30,9 @@ export function normalizeAtif(atif, meta = {}) {
       traj.extra.pitwall.instruction = [traj.extra.pitwall.instruction, m].filter(Boolean).join('\n');
     }
     if (s.source !== 'agent') continue;
+    // which model answered each step (gate 7, verify-gate7.md §2.3: the steps of an Explore sub-agent were answered
+    // by another model than the one the run asked for, and nothing kept that): counted here, per model name
+    if (typeof s.model_name === 'string' && s.model_name) { const m = s.model_name.replace(/^anthropic\//, ''); (traj.extra.pitwall.step_models ??= {})[m] = (traj.extra.pitwall.step_models[m] ?? 0) + 1; }
     const results = new Map((s.observation?.results ?? []).map((r) => [r.source_call_id, r]));
     const tool_calls = (s.tool_calls ?? []).map((c) => {
       const r = results.get(c.tool_call_id);

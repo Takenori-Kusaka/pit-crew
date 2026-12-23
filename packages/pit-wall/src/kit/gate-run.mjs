@@ -46,7 +46,9 @@ export const defaultTable = (cases) => ({ provisional: true, cases: cases.map((c
 
 // ---- what is fixed per run ---------------------------------------------------------------------------------
 export function graderCommit(root, role) {
-  const paths = ['packages/pit-wall/src/kit/grader.mjs', `kit/roles/${role}.yaml`];
+  // every source the grading reads (GRADER_FILES), not grader.mjs alone: a change of predicates.mjs or harbor-cases.mjs
+  // moved neither the commit nor the dirty flag (kit/results/dev/regress-broken-grader.md, 2026-12-23)
+  const paths = [...GRADER_FILES, `kit/roles/${role}.yaml`];
   return { commit: git(root, ['log', '-1', '--format=%H', '--', ...paths]), dirty: !!git(root, ['status', '--porcelain', '--', ...paths]) };
 }
 export function harnessVersion(root, harness) {
@@ -240,7 +242,9 @@ export async function runTrial({ root, runDir, kase, t, model = MODEL, harness =
     else if (scaffold) { try { record.kit_facts = collectKitFacts(`${raw.replace(/\.json$/, '')}-jobs`, record.harborTrial); } catch (e) { record.kit_facts = { schema: 1, capture: null, originals: null, originals_dropped: [], final_result: null, error: String(e.message ?? e).slice(0, 200) }; } }
   } catch (e) { infra = String(e.message ?? e).slice(0, 400); }
   const saved = { ...head, wall_seconds: Math.round((Date.now() - t0) / 1000), model_id: modelOf(record), claude_code_version: version ?? record?.trajectory?.agent?.version ?? null,
-    quota_after: lastUtilization(`${raw.replace(/\.json$/, '')}-jobs`), installed, infra_error: infra, record };
+    quota_after: lastUtilization(`${raw.replace(/\.json$/, '')}-jobs`), installed, infra_error: infra,
+    // the models that answered the steps of this trial, sub-agents included ({ name: steps }); null when the transcript does not say
+    step_models: record?.trajectory?.extra?.pitwall?.step_models ?? null, record };
   put(file, saved);
   if (touch) { const now = new Date(); try { utimesSync(touch, now, now); } catch { /* the quota script only loses its ordering hint */ } }
   return saved;
@@ -410,8 +414,19 @@ export function conditionsOf(run, saved, grader) {
   if (grader.dirty) mixed.push('the grader or the role spec has uncommitted changes');
   if (run.harness_dirty) mixed.push('the harness has uncommitted changes');
   if (run.rules_digest && run.rules_digest_now && run.rules_digest !== run.rules_digest_now) mixed.push('kit/release-rules.json changed after the run started');
-  return { model_id: models[0] ?? run.model_id ?? null, model_id_source: models.length ? 'records' : 'requested', claude_code_version: versions.join(', ') || null,
-    harness_version: run.harness_version ?? null, grader_commit: grader.commit ?? null, rules_version: run.rules_version ?? null, mixed };
+  // Steps answered by another model than the run's (a sub-agent type with its own default model). Listed, not put
+  // into `mixed`: whether such a run may pass is not written in the rules (kit/release-rules.md §1 asks for the model
+  // id to be fixed and recorded per run), so the gate reports it and leaves the verdict as it is. `known` = how many
+  // of the trials carry the per-step record at all (trials saved before gate 8 do not).
+  const main = models[0] ?? run.model_id ?? null, other = new Map();
+  for (const t of model) for (const [name, steps] of Object.entries(t.step_models ?? {})) {
+    if (name === main || name === '<synthetic>') continue;
+    const o = other.get(name) ?? { model: name, steps: 0, trials: [] };
+    o.steps += steps; o.trials.push(`${t.phase}/${t.arm}/${t.case}/t${t.trial}`); other.set(name, o);
+  }
+  return { model_id: main, model_id_source: models.length ? 'records' : 'requested', claude_code_version: versions.join(', ') || null,
+    harness_version: run.harness_version ?? null, grader_commit: grader.commit ?? null, rules_version: run.rules_version ?? null, mixed,
+    step_models: { known: model.filter((t) => t.step_models).length, of: model.length, other: [...other.values()] } };
 }
 
 // Grade a run directory from its saved records. No model, no docker.

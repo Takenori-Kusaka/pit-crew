@@ -245,7 +245,7 @@ test('grading a run directory: every trial follows the reference -> the gate pas
   const r = G(dir, tbl);
   assert.equal(r.verdict.gate, 'pass', JSON.stringify(r.verdict.reasons) + JSON.stringify(r.graded.filter((t) => !t.pass).slice(0, 2)));
   assert.deepEqual([r.verdict.digest_check.match, r.verdict.digest_check.differences, r.text.includes(MARK)], [true, [], false]);
-  assert.deepEqual(r.verdict.conditions, { model_id: 'claude-fable-5-2', model_id_source: 'records', claude_code_version: '2.1.400', harness_version: 'h@abc', grader_commit: 'c0ffee', rules_version: rules.version, mixed: [] });
+  assert.deepEqual(r.verdict.conditions, { model_id: 'claude-fable-5-2', model_id_source: 'records', claude_code_version: '2.1.400', harness_version: 'h@abc', grader_commit: 'c0ffee', rules_version: rules.version, mixed: [], step_models: { known: 0, of: 12, other: [] } });
   assert.ok(r.verdict.cases.every((c) => c.status === 'saturated'));
   assert.match(r.text, /門 7 回目: 合格/);
   rmSync(dir, { recursive: true, force: true });
@@ -1295,4 +1295,27 @@ test('gate 6: usageLimitHit reads the limit notice from a saved trial, and only 
     for (const arm of readdirSync(dir)) for (const c of readdirSync(join(dir, arm))) for (const f of readdirSync(join(dir, arm, c)).filter((n) => n.endsWith('.json'))) { all++; if (usageLimitHit(JSON.parse(readFileSync(join(dir, arm, c, f), 'utf8')))) hit++; }
     assert.deepEqual([all, hit], [120, 31]);
   }
+});
+
+// ---------------------------------------------------------------- gate 7: the model of each step (verify-gate7.md §2.3)
+test('gate 7: the steps another model answered are kept per trial and listed with the conditions, not as a reason', async () => {
+  const { normalizeAtif } = await import('../src/normalize/atif.mjs');
+  const { conditionsOf } = await import('../src/kit/gate-run.mjs');
+  const { stepModelLines } = await import('../src/kit/release-gate.mjs');
+  const step = (id, model_name) => ({ step_id: id, source: 'agent', model_name, message: 'x' });
+  const traj = normalizeAtif({ agent: { model_name: 'claude-fable-5-2' }, steps: [{ step_id: 1, source: 'user', message: 't' }, step(2, 'claude-fable-5-2'), step(3, 'claude-opus-5-5'), step(4, 'claude-opus-5-5'), step(5, 'anthropic/claude-fable-5-2')] });
+  assert.deepEqual(traj.extra.pitwall.step_models, { 'claude-fable-5-2': 2, 'claude-opus-5-5': 2 });
+  assert.deepEqual(traj.steps.map((s) => Object.keys(s)), Array(4).fill(['step_id', 'source', 'message', 'tool_calls']), 'the steps keep their shape');
+  const t = (trial, step_models) => ({ phase: 'gate', arm: 'with', case: 'c', trial, model_id: 'claude-fable-5-2', claude_code_version: '2.1.316', record: {}, ...(step_models ? { step_models } : {}) });
+  const run = { model_id: 'claude-fable-5-2' }, grader = { commit: 'abc', dirty: false };
+  const c = conditionsOf(run, [t(1, { 'claude-fable-5-2': 20 }), t(2, traj.extra.pitwall.step_models), t(3, { 'claude-fable-5-2': 9, 'claude-opus-5-5': 4 })], grader);
+  assert.deepEqual(c.mixed, [], 'not a reason of the verdict');
+  assert.deepEqual(c.step_models, { known: 3, of: 3, other: [{ model: 'claude-opus-5-5', steps: 6, trials: ['gate/with/c/t2', 'gate/with/c/t3'] }] });
+  assert.match(stepModelLines(c).join('\n'), /claude-opus-5-5 \| 6 \| 2 \|/);
+  // every step by the run's model: said so; trials saved before the record existed: said so, never "0"
+  assert.match(stepModelLines(conditionsOf(run, [t(1, { 'claude-fable-5-2': 20 })], grader)).join('\n'), /以外のモデルが答えた step は 0/);
+  const old = conditionsOf(run, [t(1), t(2)], grader);
+  assert.deepEqual(old.step_models, { known: 0, of: 2, other: [] });
+  assert.match(stepModelLines(old).join('\n'), /分からない/);
+  assert.deepEqual(stepModelLines({ model_id: 'x', step_models: { known: 0, of: 0, other: [] } }), [], 'controls only: nothing');
 });

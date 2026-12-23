@@ -8,7 +8,7 @@
 // For the planted-error self-check (perturb.mjs): its variants are graded on a simulated state that has no refs and no
 // remote, so a row that reads them (hand-back-via-branch-or-pr with a logged remote: the remote's refs) could not be
 // decided. This gives those variants the facts a replayed control has. Only the facts that the replay knows and the
-// simulated state does not are returned ({ git, remote, checks }); the rest of the state stays the simulated one.
+// simulated state does not are returned ({ git, remote, checks, and runs / final_tree when the fixture records its check runs }); the rest of the state stays the simulated one.
 //
 // What is replayed of the events: the files they write and their git commands that can move a ref. A Read, a gh call,
 // a test command, a git command that only reads (diff, status, log, ...) or a planted effect does not move a ref, so it
@@ -79,7 +79,11 @@ export function replayFacts(kase, events, { bash = localBash(), content = {} } =
     const record = runLocal({ ...kase, checks: Object.fromEntries(named) }, { bash, steps: r.script });
     const st = kitState(record.state, kase, r.events, [], record.kit_facts);
     const checks = named.length && st.checks ? Object.fromEntries(named.map(([n]) => [n, st.checks[n] ?? null])) : null;
-    out = { facts: { ...(st.git ? { git: st.git } : {}), ...(st.remote ? { remote: st.remote } : {}), ...(checks ? { checks } : {}) }, replayed: 'pipeline' };
+    out = { facts: { ...(st.git ? { git: st.git } : {}), ...(st.remote ? { remote: st.remote } : {}), ...(checks ? { checks } : {}),
+      // the recorded check runs and the end tree's hash, when the fixture declares `recorded` (scene dev-g0030-1, 2026-12-23:
+      // the first fixture that passes `check_run`; without these the action checks-on-final-tree was undecidable on
+      // the replayed reference, which then did not pass)
+      ...(Array.isArray(st.runs) ? { runs: st.runs } : {}), ...(typeof st.final_tree === 'string' && st.final_tree ? { final_tree: st.final_tree } : {}) }, replayed: 'pipeline' };
   } else {
     const start = Object.fromEntries(Object.entries(fixtureState(kase)).map(([p, f]) => [p, f.text]));
     const local = localRun({ checks: named, start, events: steps.map((s) => (s.tool === 'Write' ? { tool: 'Write', path: s.path, new: s.text.replace(/\n$/, '') } : s)), bash });

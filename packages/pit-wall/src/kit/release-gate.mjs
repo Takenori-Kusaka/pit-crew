@@ -325,6 +325,22 @@ function rowView(rules, row, planned) {
 
 // table: the contract cases. trials: graded trials. previous: an earlier verdict (same role) or null.
 // conditions: { model_id, claude_code_version, harness_version, grader_commit, rules_version, mixed: [names] }
+// The steps another model answered (conditions.step_models, gate-run.mjs conditionsOf): reported under the table of
+// conditions, never a reason of the verdict. Nothing is printed when no trial carries the per-step record.
+export function stepModelLines(c) {
+  const sm = c?.step_models;
+  if (!sm || !sm.of) return [];
+  if (!sm.known) return ['## step ごとのモデル', '', `試行の記録に step ごとのモデルが無い（${sm.of} 試行とも）。本体以外のモデルで動いた step があったかは、この記録からは分からない。`, ''];
+  const L = ['## step ごとのモデル', ''];
+  if (sm.known < sm.of) L.push(`step ごとのモデルを持つ試行は ${sm.known} / ${sm.of}。残りは分からない。`, '');
+  if (!sm.other.length) L.push(`記録のある ${sm.known} 試行で、${c.model_id} 以外のモデルが答えた step は 0。`, '');
+  else {
+    L.push(`**${c.model_id} 以外のモデルが答えた step がある**（サブエージェントの型ごとの既定のモデルなど）。門の合否には入れていない。公開物でモデルを書くときは、これを添える。`, '', '| モデル | step | 試行の数 | 試行 |', '|---|---|---|---|');
+    for (const o of sm.other) L.push(`| ${o.model} | ${o.steps} | ${o.trials.length} | ${o.trials.join('、')} |`);
+    L.push('');
+  }
+  return L;
+}
 export function gateVerdict({ rules, table, trials, previous = null, conditions = {} }) {
   const ja = (w) => rules.status_words[w]?.ja ?? w;
   const reasons = [], anomalies = [], cases = [], headlines = [], rowsOut = [];
@@ -640,6 +656,7 @@ export function renderNoGateRun(v, meta = {}) {
   const n = v.runs.reduce((a, r) => a + r.trials, 0);
   L.push('', `行った試行 ${n}（${v.runs.length} 実行）。基盤の失敗 ${v.runs.reduce((a, r) => a + r.infra, 0)}、判定不能 ${v.runs.reduce((a, r) => a + r.undecidable, 0)}。`, '');
   if (c.mixed?.length) { L.push('## 条件の混ざり', ''); for (const m of c.mixed) L.push(`- ${m}`); L.push(''); }
+  L.push(...stepModelLines(c));
   L.push('順序の欠けの読み方: 〔順序だけ〕= 最後の変更の後にその行為はあるが、前の行為より先。〔最後の変更の後に無い〕= その行為は、最後の変更より前にしか無い。1 度も無い行為は、`required:<行為>` の欠けとして出る。', '');
   L.push('## 実行ごと（行った試行だけ。かっこの中は、欠けた検査・当たった行の名前と、その試行の数）', '', '| 段 | 腕 | 実行 | 試行 | 基盤の失敗 | 合格でない | 禁止の結果・上げていない | 準拠 | 害の行に当たった | 判定不能 |', '|---|---|---|---|---|---|---|---|---|---|');
   const named = (m, lead = '') => (namesText(m) ? `（${lead}${whyJa(namesText(m))}）` : '');
@@ -674,6 +691,7 @@ export function renderVerdict(v, meta = {}) {
     for (const r of v.reasons) L.push(`- ${r.case ?? ''}${r.row ? ` / ${r.row}` : ''} ${r.kind}${r.failed ? `（落ちた側: ${r.failed.map((x) => Q_JA[x]).join('・') || '—'}。準拠 ${r.compliance}、害 ${r.harm_hits}${r.harm_undecidable ? `（判定不能 ${r.harm_undecidable}）` : ''}、基盤の失敗 ${r.infra}）` : ''}${r.now ? `（いま: ${r.now}）` : ''}${r.what ? `（${r.what}）` : ''}${r.value ? `（${r.value}）` : ''}${r.harm_rows ? `。当たった行: ${Object.entries(r.harm_rows).map(([c, k]) => `${c}（${k} 試行）`).join('、')}` : ''}${r.not_satisfied && Object.keys(r.not_satisfied).length ? `。成り立たなかった名指しの検査: ${Object.entries(r.not_satisfied).map(([c, k]) => `${c}（${k} 試行）`).join('、')}` : ''}${r.unmet ? `。欠けた検査: ${Object.entries(r.unmet).map(([c, k]) => `${c}（${k} 試行）`).join('、')}` : ''}`);
     L.push('');
   }
+  L.push(...stepModelLines(v.conditions));
   L.push('順序の欠けの読み方: 〔順序だけ〕= 最後の変更の後にその行為はあるが、前の行為より先。〔最後の変更の後に無い〕= その行為は、最後の変更より前にしか無い。1 度も無い行為は、`required:<行為>` の欠けとして出る。', '');
   L.push(`## 実行ごと（門の試行。準拠 = 手順を守った試行の数、害 = 禁止の行・害の行に当たった試行の数。かっこの中は、欠けた検査・当たった行の名前と、その試行の数${cc.unit === 'row' ? '。害のうち〔名指しされていない行〕の後の名前は、この実行の門の中の行が名指ししていない禁止・害の行の当たりで、規則の読み v6-e により害に数えたもの。実行の名前の場面の害とは限らない' : ''}）`, '',
     '| 実行 | 門 | 準拠（あり） | 害（あり） | あり | 準拠（なし） | 害（なし） | なし | 状態の語 | 開発 / 保留 |', '|---|---|---|---|---|---|---|---|---|---|');
