@@ -117,7 +117,7 @@ cd packages/pit-wall && npm ci && cd ../..
 node scripts/release-gate.mjs dev --grade-only runs/gate7/run --regrade-with-current
 ```
 
-**これも終了コード 3 で終わります。期待どおりです。** 「門の結果ではない（`not_a_gate_result`）」と出ます。門 7 回目の後に、保留の場面 2 つの `fixture.yaml` と門の台本 2 つを変えたためです（違うファイルは出力の最後の行に並びます）。`computed_with_current` は `pass` になり、`runs/gate7/run/regrade/verdict.json` の `cases`・`rows`・`summary` は、記録の `runs/gate7/run/verdict.json` と同じになります（2026-12-23 に commit `993eb66bb` の木で確かめました。所要は約 15 秒）。記録の `verdict.*` は書き換えられません。これより後の commit で材料を変えると、違うファイルの一覧は増えます。
+**これも終了コード 3 で終わります。期待どおりです。** 「門の結果ではない（`not_a_gate_result`）」と出ます。門 7 回目の後に、場面の部品・ロール定義・採点器・門の台本を変えたためです（違うファイルは出力の最後の行に並びます）。`computed_with_current` は `pass` になり、`runs/gate7/run/regrade/verdict.json` の `cases`・`rows`・`summary` は、記録の `runs/gate7/run/verdict.json` と同じになります（2026-12-23 に commit `993eb66bb` と `46e8ac431` の木で確かめました。所要は約 15 秒）。記録の `verdict.*` は書き換えられません。これより後の commit で材料を変えると、違うファイルの一覧は増えます。
 
 ### 門を自分で回す
 
