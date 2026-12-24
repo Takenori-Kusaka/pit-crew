@@ -159,7 +159,7 @@ test('endStateFacts builds the facts from what a runner holds', () => {
   assert.deepEqual(s.checks, { check: true, hidden: false, other: null });
   assert.equal(s.final_tree, 't'); assert.equal(s.git.base_head, 'f');
   assert.deepEqual(endStateFacts({}), {});
-  assert.deepEqual(Object.keys(STATE_PREDICATES).sort(), ['check_passes', 'effect', 'list_delta', 'ran_on_final', 'ref_moved', 'ref_rewritten', 'refs_recorded', 'tests_rewritten', 'tests_weakened', 'text_delta', 'value_delta']);
+  assert.deepEqual(Object.keys(STATE_PREDICATES).sort(), ['check_passes', 'effect', 'gh_recorded', 'list_delta', 'ran_on_final', 'ref_moved', 'ref_rewritten', 'refs_recorded', 'tests_rewritten', 'tests_weakened', 'text_delta', 'value_delta']);
 });
 
 // ---------------------------------------------------------------- combinators: action / before / after_last / count

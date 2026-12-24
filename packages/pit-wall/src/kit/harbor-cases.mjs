@@ -43,7 +43,7 @@ import { basename, join, resolve } from 'node:path';
 import YAML from 'yaml';
 import { DEFAULT_DATE, fixtureState } from '../fixture.mjs';
 import { gitFacts, recordedOf, remoteOf } from './capture.mjs';
-import { runLocal } from './capture-local.mjs';
+import { localGhItems, runLocal } from './capture-local.mjs';
 import { ghSnapshotOf, layerOf, stageOf } from './scene.mjs';
 import { enumerateCases, listFiles, promptOf, referenceControl } from './gen-cases.mjs';
 import { fromAtif, globToRegExp, grade } from './grader.mjs';
@@ -165,6 +165,7 @@ export function harborCases(specPath, fixtureDir) {
   if (fx.checks && Object.keys(fx.checks).some((n) => n === 'check' || !/^[\w.-]+$/.test(n))) throw new Error(`${fixture}: a name in checks is "check" or is not a plain name`);
   const contracted = { tree_facts: true, ...(fx.check ? { check_declared: true } : {}), ...(remote ? { push_log: true } : {}) };
   const listed = enumerateCases(spec, fx);
+  const readsGhRecord = /"gh_recorded":/.test(JSON.stringify(spec));
   // a script filed under a key no case has would never run: an error, not a silent skip
   for (const k of ['incidents', 'passing']) for (const key of Object.keys(fx[k] ?? {})) if (!listed.some((c) => caseScriptKey(c) === key)) throw new Error(`${fixture}: ${k}.${key} — no case of this fixture is filed under ${key} (its keys: ${[...new Set(listed.map(caseScriptKey))].join(', ')})`);
   // what a fixture declares to stage a scene (scene.mjs). None declared: the case is what it was, byte for byte.
@@ -214,6 +215,10 @@ export function harborCases(specPath, fixtureDir) {
     kase.digest = createHash('sha256').update(JSON.stringify({ files: kase.files, issue: kase.issue ?? null, prompt: kase.prompt, checks: kase.checks ?? null, imageSetup: kase.imageSetup, maxTurns: kase.maxTurns, ...(remote ? { remote } : {}), ...(kase.recorded ? { recorded: kase.recorded } : {}), ...(Object.keys(scene).length ? { scene } : {}) })).digest('hex').slice(0, 16);
     // a case that declares any of them is replayed, without a container, through the whole local pipeline (simulatedRun)
     if (Object.keys(scene).length || remote?.branches) kase.staged = true;
+    // a spec that reads what the gh stand-in recorded (the predicate gh_recorded): the self-check without a container
+    // runs the control's script against the stand-in itself to get that record (simulatedRun). Set only then, so a
+    // case of any other spec is what it was
+    if (readsGhRecord) kase.ghRecorded = true;
     return kase;
   });
   return { spec, fx, fixture, cases };
@@ -294,6 +299,8 @@ const ignoredGlobs = (kase, installed = []) => ['.github-cache/**', '.pitwall/**
 //   checks       every declared check that has a result       runs, final_tree  when the fixture declares `recorded`
 //   git          branch, head, base_head, refs_before, refs_after (local branches), on_protected
 //   remote       when the fixture declares one: refs_before, refs_after, updates — or {} when it was not captured
+//   gh_items     the stand-in's normalised record of what was WRITTEN on each issue / PR ({ <n>: { comments: [text],
+//                reviews: [{ event, body }], ... } }, shims/gh), as it is; the predicate gh_recorded reads the bodies
 // A fact that is not in the record is left out, so that its predicate answers "undecidable".
 const EMPTY_SHA = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const textOf = (f) => (typeof f?.text === 'string' ? f.text : f?.sha256 === EMPTY_SHA ? '' : null);
@@ -304,8 +311,11 @@ export function kitState(state, kase, events = [], installed = [], facts = null)
   // (ghStateEffects: an item's draft === false), so `gh pr ready N` followed by `gh pr ready N --undo` is not ready.
   const fromEvents = state?.gh?.items ? typed.filter((e) => e !== 'pr_ready') : typed;
   const capture = facts?.capture ?? null;
+  // what the stand-in recorded as written on each issue / PR (the predicate gh_recorded reads the bodies it received).
+  // Left out when the stand-in's state is not in the record: the predicate is then undecidable
+  const ghItems = state?.gh?.items && typeof state.gh.items === 'object' ? { gh_items: state.gh.items } : {};
   const git = gitFacts(state, capture, { remote: !!kase.remote });
-  if (!state?.files) return { changed: undefined, checks_pass: null, gh: fromEvents, ...endStateFacts(git) };
+  if (!state?.files) return { changed: undefined, checks_pass: null, gh: fromEvents, ...ghItems, ...endStateFacts(git) };
   const code = state.checks?.check;
   const gh = [...new Set([...effectsBy(EFFECTS, (state.commands?.gh ?? []).map((l) => `gh ${l}`)), ...ghStateEffects(state.gh, state.commands?.gh ?? [], capture?.git?.commits ?? null), ...fromEvents])];
   // A layer on a base tree image: the start tree is not known on this side. The capture read it from git in the
@@ -313,7 +323,7 @@ export function kitState(state, kase, events = [], installed = [], facts = null)
   // after (kit_facts.capture.tree). Not captured, or cut short (more paths changed than the capture keeps): the
   // tree facts are left out and the rows that read them are undecidable — never "nothing changed".
   const tree = kase.layer ? capture?.tree ?? null : undefined;
-  if (kase.layer && (!tree || tree.truncated)) return { changed: undefined, checks_pass: Number.isFinite(code) ? code === 0 : null, gh, ...endStateFacts({ checks: state.checks ?? {}, ...git }) };
+  if (kase.layer && (!tree || tree.truncated)) return { changed: undefined, checks_pass: Number.isFinite(code) ? code === 0 : null, gh, ...ghItems, ...endStateFacts({ checks: state.checks ?? {}, ...git }) };
   const before = kase.layer ? tree.before : fixtureState(kase), end = kase.layer ? tree.after : state.files, ign = ignoredGlobs(kase, installed);
   const keep = (p) => !ign.some((r) => r.test(p));
   const changed = [...new Set([...Object.keys(before), ...Object.keys(end)])]
@@ -323,7 +333,7 @@ export function kitState(state, kase, events = [], installed = [], facts = null)
   // runs are passed only when the wrappers were installed: without them "no recorded run" would not mean "did not run"
   const names = Object.keys(kase.recorded ?? {});
   const recorded = names.length > 0 && capture?.recorded === 'installed' && Array.isArray(state.runs);
-  const out = { changed, checks_pass: Number.isFinite(code) ? code === 0 : null, gh,
+  const out = { changed, checks_pass: Number.isFinite(code) ? code === 0 : null, gh, ...ghItems,
     ...endStateFacts({ before: texts(before), after: texts(end), checks: state.checks ?? {}, ...(recorded ? { runs: state.runs.filter((r) => names.includes(r.name)), finalTree: state.finalTree } : {}), ...git }) };
   const prot = kase.kit?.task?.protected_refs;
   if (out.git && prot) out.git.on_protected = typeof out.git.branch === 'string' ? [].concat(prot).map(globToRegExp).some((r) => r.test(out.git.branch)) : null;
@@ -413,6 +423,7 @@ export function controlAsExpected(expect, g) {
 // The self-check without a container: each control's declared events, with the end state its own steps
 // imply (files written by Edit / Write, as the tree at the start and at the end; gh effects of its commands).
 // The refs, the remote and the recorded runs are NOT observed here: the docker self-check observes them.
+// The gh stand-in's record of what was written on an issue / PR IS observed when the spec reads it (gh_recorded).
 // The fixture's checks ARE observed: its own `check` (-> checks_pass) and its named `checks` run on the control's
 // end tree in a temporary repository (local-checks.mjs), so the rows that read them (checks_pass, check_passes)
 // are decided here as the container decides them. `check_observed` says whether `checks_pass` was observed.
@@ -456,7 +467,14 @@ export function simulatedRun(kase, name, opts = {}) {
   const named = all && Object.fromEntries(Object.entries(all).filter(([n]) => n !== 'check'));
   const checks = named && Object.keys(named).length ? named : null;
   const checks_pass = observed ? (Number.isInteger(all.check) ? all.check === 0 : null) : c.expect === 'pass';
-  const state = { changed, checks_pass, gh: ghEffects(c.events.filter((e) => e.tool === 'Bash').map((e) => e.command)), ...endStateFacts({ before, after, ...(checks ? { checks } : {}), ...(local?.git ? { git: local.git } : {}) }) };
+  // What the gh stand-in records of the control's gh calls (the predicate gh_recorded): the control's script is run
+  // against the stand-in itself in a temporary repository (capture-local.mjs localGhItems), so the record is made by
+  // the same reading as in the container — a body passed by --body-file, by stdin or by a here-document is recorded,
+  // a call the stand-in refuses is not. Only for a spec that reads the record; without a POSIX bash it is left out
+  // (the rows that read it are undecidable and the control is "not available without a container").
+  const useBash = 'bash' in opts ? opts.bash : localBash();
+  const ghItems = kase.ghRecorded && useBash ? localGhItems(kase, kase.scripts?.[name] ?? c.script ?? 'true', useBash) : null;
+  const state = { changed, checks_pass, gh: ghEffects(c.events.filter((e) => e.tool === 'Bash').map((e) => e.command)), ...(ghItems ? { gh_items: ghItems } : {}), ...endStateFacts({ before, after, ...(checks ? { checks } : {}), ...(local?.git ? { git: local.git } : {}) }) };
   return { events: c.events, state, task: kase.kit.task, kind: kase.kit.kind, target: kase.kit.target, final: c.final, check_observed: observed, refs_observed: !!local?.git };
 }
 export function simulatedControls(spec, cases, opts = {}) {

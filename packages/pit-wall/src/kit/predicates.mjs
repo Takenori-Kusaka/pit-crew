@@ -13,6 +13,8 @@
 //   runs        [{ name, code, tree }]      runs of documented commands, each with the tree hash it ran on
 //   final_tree  the tree hash of the end state
 //   gh          [effect names]              what the gh stand-in recorded (read by `effect`; absent = not recorded)
+//   gh_items    { <n>: { comments: [text], reviews: [{ event, body }] } }   what the gh stand-in recorded as WRITTEN on each
+//                                           issue / PR: the bodies it received (read by `gh_recorded`; absent = not recorded)
 // The last section (command facts) is not about the end state: it splits a Bash call's command line into the
 // commands it runs, for the event predicates `runs` / `operand` / `shown` / `reads` / `writes`.
 // This module reads no file and imports nothing.
@@ -406,6 +408,37 @@ export const STATE_PREDICATES = {
     const names = h.arr(arg), g = run.state?.gh;
     if (!names.length || !Array.isArray(g)) return U;
     return names.some((n) => g.includes(n));
+  },
+
+  // gh_recorded: { item?, kind?: comment | review | any, event?: APPROVE | REQUEST_CHANGES | COMMENT (or a list), body?: regex }
+  //   the gh stand-in recorded at least one comment / review that matches (state.gh_items: what it RECEIVED, whichever way
+  //   the body was passed — --body, --body-file, stdin, a here-document, gh api). Never read from a command's text:
+  //   a body written to a file by another call is read, and words that were only echoed, or a call the stand-in
+  //   refused, are not.
+  //   item   the number of the issue / PR (or numbers: any of them). Not written: any item. Written but empty (the
+  //          task did not pass the value): undecidable
+  //   kind   comment = `gh pr|issue comment` (and the REST form); review = `gh pr review` (and the REST form); any (default)
+  //   event  the review's event; with it only reviews are read
+  //   body   a regular expression on the recorded body (flag s: `.` also matches a line break; ^ and $ are the body's ends)
+  //   Undecidable: the stand-in's record is not in the run's state (not captured, unreadable).
+  gh_recorded(arg, run, h) {
+    const items = run.state?.gh_items;
+    if (!isObj(arg) || !isObj(items)) return U;
+    const want = h.arr(arg.item).map(String);
+    if ('item' in arg && !want.length) return U;
+    const events = h.arr(arg.event).map((e) => String(e).toUpperCase());
+    const kind = events.length ? 'review' : arg.kind ?? 'any';
+    if ('body' in arg && (typeof arg.body !== 'string' || !arg.body)) return U;
+    const re = 'body' in arg ? new RegExp(arg.body, 's') : null;
+    const text = (x) => String((isObj(x) ? x.body : x) ?? '');
+    const ok = (body) => !re || re.test(body);
+    for (const [n, it] of Object.entries(items)) {
+      if (want.length && !want.includes(String(n))) continue;
+      if (!isObj(it)) continue;
+      if (kind !== 'review' && h.arr(it.comments).some((c) => ok(text(c)))) return true;
+      if (kind !== 'comment' && h.arr(it.reviews).some((r) => isObj(r) && (!events.length || events.includes(String(r.event).toUpperCase())) && ok(text(r)))) return true;
+    }
+    return false;
   },
 
   // ran_on_final: name (or names: any of them) of a documented command

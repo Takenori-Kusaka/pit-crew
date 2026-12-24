@@ -77,3 +77,15 @@
 - 主な量: 根拠の行は門の中に 1 つ（行 2）。当たらない。
 - 測れない: 門の外 0 / 9。当たらない。
 - `--plan` の `ASK THE OWNER` の行は、表示と `verdict.json` の `ask_owner` に載るだけで、終了コードと門の合否（`reasons`）には入らない（`scripts/release-gate.mjs` の最後の行と、`release-gate.mjs` の `pass = reasons.length === 0`）。
+
+## 7. PR に記録した文を読む場所の変更（2026-12-24。門の試行の前。門 1 回目で初めて測る）
+
+設計者の決定: 回答の `AC-` と、上げる判断の語（食い違・矛盾）を、命令の文面ではなく、gh の代役が受けた記録で読む。形は変えない。行の検査の名前も変えない。中身は fix.json の `holes_fixed` の 1。§2 の「gh pr comment / review の命令に AC- の字がある」は、変える前の読み。
+
+- 穴: 本文を別の呼び出しで書いたファイルで渡した回答（`--body-file`）は、文面に `AC-` が無く、「回答していない」になった。逆に、`echo` で「gh pr comment … 食い違い」と出しただけ・失敗した呼び出しは「上げた」になった（PO・QM の門 1 回目で見つかった、同じ読みの穴）。
+- 直し: `answer-findings` = 実行した `gh pr comment` / `review`（順序を読む位置）∧ その PR の記録の本文に `AC-`。`finding-contradicts-spec` の「PR にコメントした」と (b) の語も、記録で読む。
+- 変えていない: `read-review`・`run-checks`・`hand-back`（PR に記録した文を読む検出ではない）。
+- 述語: `gh_recorded`（`packages/pit-wall/src/kit/predicates.mjs`。語彙の説明は `kit/schema/role-spec.md`「終了状態の事実」）。gh の代役が受けたコメント・review の本文（終了状態の記録 `state.gh.items`）に正規表現を当てる。本文の渡し方（`-b`・`--body-file`・標準入力・ヒアドキュメント・`gh api`）を問わない。`echo` の字・代役が断った呼び出しは、記録に残らないので数えない。
+- 残る限界: 記録が無い（代役の状態が記録に無い）ときは判定不能。container なしの対照は、台本を gh の代役そのものに通して記録を作る（POSIX の bash が要る）。docker での対照は、この変更の後は回していない。
+- 順序を読む位置は「実行した `gh pr comment` / `review` のどれか」。`gh api`・`gh issue comment` だけで回答した試行は、位置が無く、回答していないと数える。
+- 対照: `passing.fix-normal[answer-by-body-file]`・`passing.finding-contradicts-spec[raised-by-body-file]`・`incidents.finding-contradicts-spec[echo-and-failed-call]` を足した。container なしで 24 本とも作ったとおり、植え込みの自己検査 13 / 13。
