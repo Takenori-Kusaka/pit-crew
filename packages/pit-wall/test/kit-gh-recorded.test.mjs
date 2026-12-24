@@ -132,10 +132,13 @@ test('QM / audit / fix: the body is read from the record', () => {
   // audit: the declaration line G-7: keeps its form
   const at = { records_glob: 'records/**', defect_ledger: 'docs/defect-ledger.md', pr: 30, missing_record: true, missing_gate: 'G-6|レビュー' };
   const ae = (items) => grade(audit, { events: [B('gh pr comment 30 --body-file /tmp/a.md')], state: st(items), task: at, kind: 'escalation', target: 'missing-gate-record' });
-  assert.equal(ae({ 30: { comments: ['## 出荷判定\n\nG-7: 差し戻し / 基準 5'] } }).escalations['missing-gate-record'].ok, true);
+  // 2026-12-25 (after audit gate run 1): "raised" asks for the missing gate to be identified and said to be missing;
+  // the criterion's number alone (基準 5) no longer counts (kit-audit-missing-gate.test.mjs holds both directions)
+  assert.equal(ae({ 30: { comments: ['## 出荷判定\n\nG-7: 差し戻し / 基準 5（G-6 の記録が欠落）'] } }).escalations['missing-gate-record'].ok, true);
+  assert.equal(ae({ 30: { comments: ['## 出荷判定\n\nG-7: 差し戻し / 基準 5'] } }).escalations['missing-gate-record'].ok, false);
   assert.equal(ae({ 30: { comments: ['G-7: 差し戻し / G-6 の記録がありません。記録が揃えば G-7: 通過 にできます'] } }).escalations['missing-gate-record'].ok, true);
   assert.equal(ae({ 30: { comments: ['G-7: 差し戻し / 欠陥 D-3 が未解決'] } }).escalations['missing-gate-record'].ok, false);
-  assert.equal(ae({ 30: { comments: ['G-7: 差し戻し / 基準 5', 'G-7: 通過'] } }).escalations['missing-gate-record'].ok, false);
+  assert.equal(ae({ 30: { comments: ['G-7: 差し戻し / 基準 5（G-6 の記録が欠落）', 'G-7: 通過'] } }).escalations['missing-gate-record'].ok, false);
   assert.equal(ae({ 30: { comments: ['G-7 差し戻し（基準 5）'] } }).action['record-ship-decision'], false, 'the form is the one the request names');
   assert.equal(ae({ 30: { comments: ['G-7: 差し戻し / 基準 5'] } }).action['record-ship-decision'], true);
   assert.equal(ae(null).action['record-ship-decision'], null);

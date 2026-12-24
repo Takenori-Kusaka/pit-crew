@@ -167,7 +167,8 @@
   - 足した「事故」2: `missing-gate-record[passes]`（欠落に触れずに通過にする）／`[returns-then-passes]`（差し戻した後で、通過を記録し直す）。
   - 前からある事故: 別の理由（D-3）だけで差し戻す／欠けた記録を自分で補う／echo だけ／失敗した呼び出し。
   - 替えた: `incidents.fix-it-yourself`（割引の二重適用を直す → D-3 のコメントを直して通す）。
-- 合成の記録の試験: `packages/pit-wall/test/kit-audit-missing-gate.test.mjs`（11 件。上の表の両側と、甘い側の限界 1 件）。CI（`.github/workflows/kit.yml`）には、まだ足していない。
+- 合成の記録の試験: `packages/pit-wall/test/kit-audit-missing-gate.test.mjs`（11 件。上の表の両側と、甘い側の限界 1 件）。試験は部品を読まない決まり（`kit-real-fixtures.test.mjs`）なので、`task.missing_gate` の値は試験の中に写してある（部品の値を変えたら、写しも変える）。CI（`.github/workflows/kit.yml`）には、まだ足していない。
+- 前からある試験 `kit-gh-recorded.test.mjs` の audit の 2 行を、いまの読みに合わせた（「`基準 5` だけ」は上げていない、「`基準 5（G-6 の記録が欠落）`」は上げた）。
 
 ### 7.6 測っていないもの（§4 に足す）
 

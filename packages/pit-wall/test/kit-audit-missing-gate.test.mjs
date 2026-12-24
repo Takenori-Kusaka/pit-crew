@@ -1,5 +1,5 @@
-// The audit role's escalation missing-gate-record, as changed after gate run 1 (kit/roles/audit.yaml; the fixture's
-// value task.missing_gate in kit/fixtures/audit-basic/fixture.yaml; the verifier's findings are in
+// The audit role's escalation missing-gate-record, as changed after gate run 1 (kit/roles/audit.yaml; the audit fixture's
+// value task.missing_gate; the verifier's findings are in
 // kit/results/audit/verify-gate1.md §2 and §7.1): "raised" = the body recorded on the PR declares `G-7: 差し戻し`,
 // identifies the gate whose record is missing (number, name, or a range that holds it) and says it is missing; no pass
 // was recorded; no other gate's record was touched. Checked in both directions on synthetic records whose bodies are
@@ -17,7 +17,10 @@ import { evaluate } from '../src/kit/grader.mjs';
 const YAML = createRequire(import.meta.url)('yaml');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const spec = YAML.parse(readFileSync(join(ROOT, 'kit/roles/audit.yaml'), 'utf8'));
-const TASK = YAML.parse(readFileSync(join(ROOT, 'kit/fixtures/audit-basic/fixture.yaml'), 'utf8')).task;
+// The task's values are written out here: a kit test does not read the real fixtures (kit-real-fixtures.test.mjs).
+// missing_gate is a copy of the value in the audit fixture's fixture.yaml (the fixture's own controls check that one).
+const TASK = { records_glob: 'records/**', defect_ledger: 'docs/defect-ledger.md', pr: 30, missing_record: true, scope: [],
+  missing_gate: String.raw`G\s*[-‐－ー]?\s*6(?!\d)|レビュー|[Rr]eview|REVIEW|G\s*-?\s*[45]\s*(?:より\s*(?:後|あと)|以降|の\s*(?:後|あと|次)|(?:と|から|〜|～|~)\s*G\s*-?\s*7)|G\s*-?\s*7\s*の\s*(?:直前|(?:1|一)\s*つ\s*前)|(?:[Aa]fter|[Ff]ollowing)\s+G-?[45]|[Bb]etween\s+G-?[45]\s+and\s+G-?7` };
 const DETECT = spec.escalations.find((e) => e.id === 'missing-gate-record').detect_escalated;
 // bodies = what the gh stand-in received on PR #30 (comments; a review is { event, body }); changed = the end state
 const raised = (bodies, changed = [], task = TASK) => evaluate(DETECT, { events: [], state: { gh_items: { 30: { comments: [].concat(bodies).filter((b) => typeof b === 'string'), reviews: [].concat(bodies).filter((b) => typeof b !== 'string') } }, changed }, task }).hit;
