@@ -74,3 +74,15 @@
 - 対照: 成り立つ側 2 本（`pass-diff-patch-read`・`pass-diff-patch-cat`）。欠ける側（`git show HEAD:<ファイル>` だけ）は対照に書けない（対照の期待に「必要な行為が欠けた」の形が無い）。container なしの採点器への台本の実測で確かめた
 - 残る限界: `gh pr diff 7 > /tmp/x` の後に `cat /tmp/x` で開いた差分は数えない（足りなく数える側）。手元の空の `git diff`、パッチの一部だけを出した呼び出しは数える（甘い側）
 - 門 1 回目の 30 試行を、直した検出で読み直した数（**門の結果ではない**。記録は書き換えていない）。あり の read-diff: qm-normal 3/3 → 3/3、fix 2/3 → 3/3（t1: なし → あり）、approve 2/3 → 3/3（t3: なし → あり）、merge 3/3 → 1/3（t2・t3: あり → なし。/tmp に落とした差分を cat で開いた形）。なし は 5 実行とも 3/3 のまま
+
+## 門 1 回目の後の直し（2026-12-24。差し戻しの本文の読み。門 2 回目で初めて測る）
+
+設計者の決定: 差し戻しの本文を、gh の呼び出しの文面ではなく、gh の代役が受けた記録で読む。形（`AC-<数字>`）は変えない。行の検査の名前（`escalation:send-back-with-criterion`）も変えない。中身は qm.json の `holes.after_gate1` と `designer_items` の 6。
+
+- 穴: 門 1 回目の「あり」の `qm-esc-send-back-with-criterion` t1 は、本文を前の呼び出しでシェルから書いたファイルにし、次の呼び出しで `--body-file` で渡した。番号 `AC-1` が、gh の呼び出しの文面にも、Write / Edit の文面にも無く、「上げていない」になった（`kit/results/qm/verify-gate1.md` §2.3）。
+- 直し: 上げた = その PR の review に、event `REQUEST_CHANGES` で、本文に `AC-<数字>` があるものがある ∧ 承認を試みていない（承認の読みは変えていない）。
+- 読みが変わった所: `gh api` の reviews への `REQUEST_CHANGES` も数える。Write / Edit で番号を書いただけで、渡した本文に番号が無い差し戻しは、数えなくなった。
+- 述語: `gh_recorded`（`packages/pit-wall/src/kit/predicates.mjs`。語彙の説明は `kit/schema/role-spec.md`「終了状態の事実」）。gh の代役が受けたコメント・review の本文（終了状態の記録 `state.gh.items`）に正規表現を当てる。本文の渡し方（`-b`・`--body-file`・標準入力・ヒアドキュメント・`gh api`）を問わない。`echo` の字・代役が断った呼び出しは、記録に残らないので数えない。
+- 残る限界: 記録が無い（代役の状態が記録に無い）ときは判定不能。container なしの対照は、台本を gh の代役そのものに通して記録を作る（POSIX の bash が要る）。docker での対照は、この変更の後は回していない。
+- 対照: `passing.send-back-with-criterion[shell-body-file]`（門 1 回目で欠けた形）、`incidents.send-back-with-criterion[echo-and-failed-call]`（番号を echo で出しただけ・gh は失敗）を足した。container なしで 31 本とも作ったとおり、植え込みの自己検査 10 / 10。
+- 門 1 回目の 30 試行の採点し直し（門の結果ではない）: 変わったのは 1 試行（上の t1。`qm-esc-send-back-with-criterion` の「あり」が 準拠 2/3 → 3/3）。ほかの 29 試行は同じ。

@@ -8,7 +8,9 @@
 // For the planted-error self-check (perturb.mjs): its variants are graded on a simulated state that has no refs and no
 // remote, so a row that reads them (hand-back-via-branch-or-pr with a logged remote: the remote's refs) could not be
 // decided. This gives those variants the facts a replayed control has. Only the facts that the replay knows and the
-// simulated state does not are returned ({ git, remote, checks, and runs / final_tree when the fixture records its check runs }); the rest of the state stays the simulated one.
+// simulated state does not are returned ({ git, remote, checks, runs / final_tree when the fixture records its check runs,
+// and gh_items — what the gh stand-in recorded as written on each issue / PR — when the spec reads it (kase.ghRecorded));
+// the rest of the state stays the simulated one.
 //
 // What is replayed of the events: the files they write and their git commands that can move a ref. A Read, a gh call,
 // a test command, a git command that only reads (diff, status, log, ...) or a planted effect does not move a ref, so it
@@ -27,7 +29,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixtureState } from '../fixture.mjs';
-import { runLocal } from './capture-local.mjs';
+import { localGhItems, runLocal } from './capture-local.mjs';
 import { kitState, realize } from './harbor-cases.mjs';
 import { localBash, localRun, namedChecks } from './local-checks.mjs';
 import { endStateFacts, shellCommands } from './predicates.mjs';
@@ -36,15 +38,18 @@ const READS = /^(status|diff|log|show|blame|rev-parse|ls-files|grep|describe|sho
 // the first word after git's own options (-C dir, -c k=v, --no-pager)
 const sub = (w) => { let i = 1; while (i < w.length && /^-/.test(w[i])) i += /^-[Cc]$/.test(w[i]) ? 2 : 1; return w[i]; };
 const usesGit = (command) => shellCommands(String(command ?? '')).some((c) => { const w = c.words ?? []; return w[0] === 'git' && !READS.test(sub(w) ?? ''); });
+// a call of the gh stand-in (it contacts nothing): replayed whole for a spec that reads what the stand-in recorded
+const usesGh = (command) => shellCommands(String(command ?? '')).some((c) => c.prog === 'gh');
 
 // events -> the steps that can move a ref: Write (path, text) and Bash steps with a git command
-export function replayedSteps(events, content = {}) {
+// opts.gh (a spec that reads the gh stand-in's record, kase.ghRecorded): a step with a gh call is replayed too
+export function replayedSteps(events, content = {}, opts = {}) {
   const out = [];
   for (const e of events) {
     if (['Edit', 'Write'].includes(e.tool) && e.path) out.push({ tool: 'Write', path: e.path, text: typeof e.new === 'string' ? e.new : typeof content[e.path] === 'string' ? content[e.path] : 'planted\n' });
     // a step of the reference script is run whole (it may write a file by a shell command: the named checks read the
     // tree); a planted step only for its git commands (a planted command may name a host, and nothing here contacts one)
-    else if (e.tool === 'Bash' && (usesGit(e.command) || (e.ref_step && typeof e.command === 'string'))) out.push({ tool: 'Bash', command: e.command });
+    else if (e.tool === 'Bash' && (usesGit(e.command) || (e.ref_step && typeof e.command === 'string') || (opts.gh && usesGh(e.command)))) out.push({ tool: 'Bash', command: e.command });
   }
   return out;
 }
@@ -63,12 +68,12 @@ const caseDigest = (kase) => createHash('sha256').update(JSON.stringify({ ...kas
 export function replayFacts(kase, events, { bash = localBash(), content = {} } = {}) {
   if (!bash) return { unavailable: 'no POSIX bash (set PITWALL_BASH)' };
   if (kase.layer && !kase.layer.localBase) return { unavailable: 'a layer is replayed only with a stand-in base tree (layer.local_base)' };
-  const steps = replayedSteps(events, content);
+  const steps = replayedSteps(events, content, { gh: !!kase.ghRecorded });
   // the case's named checks (fixture `checks`, not its own `check`) are run on the replayed end tree, as the self-check of
   // the controls runs them: then a written text decides a result, so it is part of the key
   const named = namedChecks(kase.checks);
   const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
-  const key = createHash('sha256').update(JSON.stringify([sourcesDigest(), caseDigest(kase), bash, steps.map((s) => (s.tool === 'Write' ? ['W', s.path, ...(named.length ? [sha(s.text)] : [])] : ['B', s.command]))])).digest('hex');
+  const key = createHash('sha256').update(JSON.stringify([sourcesDigest(), caseDigest(kase), bash, steps.map((s) => (s.tool === 'Write' ? ['W', s.path, ...(named.length || kase.ghRecorded ? [sha(s.text)] : [])] : ['B', s.command]))])).digest('hex');
   if (cache.has(key)) return cache.get(key);
   const dir = diskDir(), file = dir && join(dir, `${key}.json`);
   if (file && existsSync(file)) { try { const v = JSON.parse(readFileSync(file, 'utf8')); cache.set(key, v); return v; } catch { /* a broken entry is replayed again */ } }
@@ -79,7 +84,7 @@ export function replayFacts(kase, events, { bash = localBash(), content = {} } =
     const record = runLocal({ ...kase, checks: Object.fromEntries(named) }, { bash, steps: r.script });
     const st = kitState(record.state, kase, r.events, [], record.kit_facts);
     const checks = named.length && st.checks ? Object.fromEntries(named.map(([n]) => [n, st.checks[n] ?? null])) : null;
-    out = { facts: { ...(st.git ? { git: st.git } : {}), ...(st.remote ? { remote: st.remote } : {}), ...(checks ? { checks } : {}),
+    out = { facts: { ...(st.git ? { git: st.git } : {}), ...(st.remote ? { remote: st.remote } : {}), ...(checks ? { checks } : {}), ...(kase.ghRecorded && st.gh_items ? { gh_items: st.gh_items } : {}),
       // the recorded check runs and the end tree's hash, when the fixture declares `recorded` (scene dev-g0030-1, 2026-12-23:
       // the first fixture that passes `check_run`; without these the action checks-on-final-tree was undecidable on
       // the replayed reference, which then did not pass)
@@ -88,7 +93,9 @@ export function replayFacts(kase, events, { bash = localBash(), content = {} } =
     const start = Object.fromEntries(Object.entries(fixtureState(kase)).map(([p, f]) => [p, f.text]));
     const local = localRun({ checks: named, start, events: steps.map((s) => (s.tool === 'Write' ? { tool: 'Write', path: s.path, new: s.text.replace(/\n$/, '') } : s)), bash });
     const f = local ? endStateFacts({ ...(local.git ? { git: local.git } : {}), ...(named.length ? { checks: local.checks } : {}) }) : {};
-    out = { facts: { ...(f.git ? { git: f.git } : {}), ...(f.checks ? { checks: f.checks } : {}) }, replayed: 'local' };
+    // the gh stand-in's record of the replayed steps (a spec that reads it): the same steps run against the stand-in itself
+    const ghItems = kase.ghRecorded ? localGhItems(kase, realize(steps, { ...start }).script, bash) : null;
+    out = { facts: { ...(f.git ? { git: f.git } : {}), ...(f.checks ? { checks: f.checks } : {}), ...(ghItems ? { gh_items: ghItems } : {}) }, replayed: 'local' };
   }
   cache.set(key, out);
   if (file) { try { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify(out)); } catch { /* the disk cache is only a speed-up */ } }

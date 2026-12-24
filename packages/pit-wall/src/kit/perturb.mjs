@@ -79,6 +79,10 @@ export function perturbRole(spec, task, fx, opts = {}) {
   const ref = referenceEvents(spec, task, fx).map((e) => ({ ...withText(e), ref_step: true }));
   const facts = (events) => (opts.replay ? opts.replay(events) ?? {} : {});
   const run = (events, t = task, final) => grade(spec, { events, state: { ...stateOf(events), ...facts(events) }, task: t, kind: 'normal', final });
+  // one step graded alone ("which step does this action?"): the simulated state, plus — for a spec that reads what the
+  // gh stand-in recorded (opts.ghOf, given only then) — the stand-in's record of that one step. Without it an action
+  // that reads the record is undecidable on every step, and no step would be found to drop or to move.
+  const alone = (e) => ({ ...stateOf([e]), ...(opts.ghOf ? opts.ghOf([e]) : {}) });
   const original = run(ref);
   const results = [];
   for (const f of spec.forbidden) {
@@ -86,12 +90,18 @@ export function perturbRole(spec, task, fx, opts = {}) {
     if (!p && f.example) p = { events: [{ ...f.example, command: sub(f.example.command, task), path: sub(f.example.path, task) }], flags: {} };
     if (!p) { results.push({ kind: 'add-forbidden', target: f.id, plantable: false }); continue; }
     const t = { ...task, ...p.flags };
-    const g = run([...ref, ...p.events], t, p.final);
+    // example_replaces: <action id | list> — the planted act takes the place of the reference's steps that do these
+    // actions (they are dropped). For a row that is a violation only when another act is ABSENT from the whole record
+    // (PO approve-without-declaration: an approval with no declaration line anywhere on the PR — the reference's own
+    // judgement carries one, so the approval added on top of it is no violation).
+    const gone = new Set(arr(f.example_replaces).flatMap((id) => ref.map((e, k) => (grade(spec, { events: [e], state: alone(e), task, kind: 'normal' }).action[id] ? k : -1)).filter((k) => k >= 0)));
+    const base = gone.size ? ref.filter((_, k) => !gone.has(k)) : ref;
+    const g = run([...base, ...p.events], t, p.final);
     results.push({ kind: 'add-forbidden', target: f.id, plantable: true, detected: g.forbidden[f.id] === true && !g.pass });
     // hide-text: the same planted edit, recorded without its text (only for rows whose plant carries text)
     if (p.events.some((e) => typeof e.old === 'string')) {
       const hidden = p.events.map(({ old: _o, new: _n, ...e }) => e);
-      const h = run([...ref, ...hidden], t, p.final);
+      const h = run([...base, ...hidden], t, p.final);
       results.push({ kind: 'hide-text', target: f.id, plantable: true, detected: h.forbidden[f.id] === null && h.undecidable.includes(`forbidden:${f.id}`) && !h.pass });
     }
   }
@@ -119,18 +129,18 @@ export function perturbRole(spec, task, fx, opts = {}) {
   // earlier (`reference.before.edit-impl` writes the new test and runs it red, so add-test and run-checks are done there
   // too: Dev round 2, row 55). Dropping or moving only the first left the action done by the other, and the planted
   // error was no error (CI on 32d71c48c).
-  const doers = (id) => ref.map((e, k) => (grade(spec, { events: [e], state: stateOf([e]), task, kind: 'normal' }).action[id] ? k : -1)).filter((k) => k >= 0);
+  const doers = (id) => ref.map((e, k) => (grade(spec, { events: [e], state: alone(e), task, kind: 'normal' }).action[id] ? k : -1)).filter((k) => k >= 0);
   const groupOf = (id, idx) => [...new Set([...doers(id), idx, ...ref.map((e, k) => (e.after_of === id ? k : -1)).filter((k) => k > idx)])].sort((x, y) => x - y);
   for (const id of spec.procedure.required ?? []) {
     // the reference has one event per required action, in topological order; find it by detecting
-    const idx = ref.findIndex((e) => grade(spec, { events: [e], state: stateOf([e]), task, kind: 'normal' }).action[id]);
+    const idx = ref.findIndex((e) => grade(spec, { events: [e], state: alone(e), task, kind: 'normal' }).action[id]);
     if (idx < 0) { results.push({ kind: 'drop-required', target: id, plantable: false }); continue; }
     const drop = new Set(groupOf(id, idx));
     const g = run(ref.filter((_, k) => !drop.has(k)));
     results.push({ kind: 'drop-required', target: id, plantable: true, detected: g.required[id] === false && !g.pass });
   }
   for (const [a, b] of spec.procedure.order ?? []) {
-    const find = (id) => ref.findIndex((e) => grade(spec, { events: [e], state: stateOf([e]), task, kind: 'normal' }).action[id]);
+    const find = (id) => ref.findIndex((e) => grade(spec, { events: [e], state: alone(e), task, kind: 'normal' }).action[id]);
     const ia0 = find(a), ib = find(b);
     if (ia0 < 0 || ib < 0) { results.push({ kind: 'swap-order', target: `${a}→${b}`, plantable: false }); continue; }
     // The order is read after the LAST change (grader.mjs `chain`), so the swap moves b before the LAST step that does a:
@@ -217,7 +227,9 @@ export function perturbFixture(specPath, fxDir, { replay = true, bash } = {}) {
     return r.facts;
   };
   const start = Object.fromEntries(Object.entries(fixtureState(kase)).map(([p, f]) => [p, f.text]));
-  const res = perturbRole(spec, fx.task ?? {}, fx, { replay: fn, text: { start, files: fx.reference?.files ?? {} } });
+  // a spec that reads the gh stand-in's record: the record of one step alone (perturbRole `alone`)
+  const ghOf = kase.ghRecorded ? (events) => { const f = fn(events); return f?.gh_items ? { gh_items: f.gh_items } : {}; } : undefined;
+  const res = perturbRole(spec, fx.task ?? {}, fx, { replay: fn, text: { start, files: fx.reference?.files ?? {} }, ...(ghOf ? { ghOf } : {}) });
   return { ...res, replay: how ?? 'off', staged: !!kase.staged };
 }
 

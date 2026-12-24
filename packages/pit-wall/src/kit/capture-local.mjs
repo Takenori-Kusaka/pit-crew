@@ -10,7 +10,8 @@
 //
 // The result is a record shaped like the Harbor runner's: { case, trajectory, state, kit_facts, error }.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fixtureState, writeFixture } from '../fixture.mjs';
@@ -101,4 +102,28 @@ export function runLocal(kase, { bash = 'bash', script = null, steps = null, kee
       local: { dir: keep ? T : null, paths: keep ? P : null, start_facts: startFacts, script_exit: run?.status ?? null, script_stdout: (run?.stdout ?? '').slice(-8000), script_stderr: (run?.stderr ?? '').slice(-2000), verifier_exit: v.status, verifier_stderr: (v.stderr ?? '').slice(-2000) },
     };
   } finally { if (!keep) rmSync(T, { recursive: true, force: true }); }
+}
+
+// What the gh stand-in records as written on each issue / PR when a script runs (state.gh.items of the record:
+// { <n>: { comments: [text], reviews: [{ event, body }], ... } }), or null when the stand-in's state could not be read.
+// For the self-checks without a container of a spec that reads that record (the predicate gh_recorded): the script
+// (a control's, or the replayed steps of a planted variant) is run by runLocal — against the stand-in itself, so the
+// record is the one the container would hold: a body given by --body, --body-file, stdin, a here-document or gh api
+// is recorded as the stand-in received it, and a call it refuses records nothing. The fixture's checks are not run.
+//   kase  a case that is not staged (a staged one is replayed whole by its caller)   text  the script
+// Cache: in memory, and on disk under <tmpdir>/pit-wall-replay/ (the self-check is run many times). The key covers the
+// script, the repository at the start, the kit's configuration of the case and the source of every script the run
+// uses. PITWALL_REPLAY_CACHE=0 turns the disk cache off.
+const ghCache = new Map();
+export function localGhItems(kase, text, bash = 'bash') {
+  const key = createHash('sha256').update(JSON.stringify(['gh-items', bash, String(text), Object.entries(fixtureState(kase)).map(([p, f]) => [p, f.sha256]), kitConf(kase),
+    src('../../shims/gh'), src('../runners/state-capture.sh'), KIT_CAPTURE, src('./capture-local.mjs')])).digest('hex');
+  if (ghCache.has(key)) return ghCache.get(key);
+  const dir = process.env.PITWALL_REPLAY_CACHE === '0' ? null : join(tmpdir(), 'pit-wall-replay'), file = dir && join(dir, `gh-${key}.json`);
+  if (file && existsSync(file)) { try { const v = JSON.parse(readFileSync(file, 'utf8')).items; ghCache.set(key, v); return v; } catch { /* a broken entry is run again */ } }
+  const { checks: _c, ...bare } = kase;
+  const items = runLocal(bare, { bash, steps: String(text) }).state?.gh?.items ?? null;
+  ghCache.set(key, items);
+  if (file) { try { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify({ items })); } catch { /* the disk cache is only a speed-up */ } }
+  return items;
 }

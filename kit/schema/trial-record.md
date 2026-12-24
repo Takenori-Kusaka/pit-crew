@@ -108,6 +108,7 @@
 | `changed` | 部品と `state.files` のハッシュの差 | `changed`・`changed_outside`・`unrecorded` | 渡さない（判定不能） |
 | `checks_pass` | `state.checks.check` の終了コード | `checks_pass` | `null`（判定不能） |
 | `gh` | gh の効果の名前の一覧（下の「gh の効果」） | `gh` | 空 |
+| `gh_items` | `state.gh.items`（gh の代役の正規化した状態の、番号ごとの項目。コメントの本文・review の `event` と本文を含む）をそのまま | `gh_recorded` | 渡さない（判定不能）。`state.gh` が `null`（代役の状態が読めなかった・取り込みより前の記録）のとき |
 | `tree.before`・`tree.after` | 部品の本文と、`state.files` の本文。テストのファイルを含む。外すのは、実行の側のパス（`.github-cache/`・`.pitwall/`）・作業ファイルの置き場（`scratch`）・条件が置いたファイル（`installed`） | `tests_weakened`・`text_delta`・`value_delta`・`list_delta` | 渡さない。本文の無いファイルは `null` |
 | `checks.<名前>` | `state.checks` の終了コードを真偽に | `check_passes` | その名前を渡さない |
 | `runs`・`final_tree` | `state.runs`（部品が宣言した名前だけ）・`state.finalTree`。**包みが入ったとき（`recorded: installed`）だけ渡す** | `ran_on_final` | 渡さない |

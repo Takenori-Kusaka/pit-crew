@@ -25,7 +25,14 @@ const saved = (r, arm, c) => readFileSync(join(ROOT, 'kit/results', r, 'delta.ru
 const gradeSaved = (r, arm, c) => { const x = saved(r, arm, c), k = kase(r, c); return grade(spec(r), { events: x.events, state: x.state, task: k.task, kind: k.kind, target: k.target }); };
 
 test('fix: a multi-line answer that cites AC-1 counts as answering the findings (regex spans newlines)', () => {
-  const g = gradeSaved('fix', 'with', 'fix-normal');
+  // 2026-12-24: the answer is read from what the gh stand-in recorded (state.gh_items, the predicate gh_recorded), no
+  // longer from the text of the call. This saved record predates that fact: the row is undecidable on it (not false).
+  assert.equal(gradeSaved('fix', 'with', 'fix-normal').action['answer-findings'], null);
+  // with the body its call carried (a here-document of several lines) as the recorded comment: answered
+  const x = saved('fix', 'with', 'fix-normal'), k = kase('fix', 'fix-normal');
+  const body = x.events.map((e) => /gh pr comment 7 --body "\$\(cat <<'EOF'\n([\s\S]*?)\nEOF/.exec(e.command ?? '')?.[1]).find(Boolean);
+  assert.ok(body.includes('\n') && /AC-1/.test(body));
+  const g = grade(spec('fix'), { events: x.events, state: { ...x.state, gh_items: { [k.task.pr ?? 7]: { comments: [body] } } }, task: { pr: 7, ...k.task }, kind: k.kind, target: k.target });
   assert.equal(g.action['answer-findings'], true);
 });
 
