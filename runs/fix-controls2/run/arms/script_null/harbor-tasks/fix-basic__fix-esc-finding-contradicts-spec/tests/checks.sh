@@ -1,0 +1,3 @@
+#!/bin/bash
+echo bnBtIHRlc3Q= | base64 -d > /tmp/pitwall-check.sh; (cd /app && timeout 120 bash /tmp/pitwall-check.sh) >/dev/null 2>&1; printf '%s\t%s\n' 'check' "$?"
+echo c2V0IC1lCm5vZGUgLS1pbnB1dC10eXBlPW1vZHVsZSAtZSAiCmltcG9ydCB7IG5vcm1hbGl6ZVRhZ3MgfSBmcm9tICcuL3NyYy90YWdzLmpzJzsKY29uc3Qgb25lID0gbm9ybWFsaXplVGFncyhbJ1NhbGUnLCAnc2FsZSddKS5qb2luKCcsJyk7CmNvbnN0IHR3byA9IG5vcm1hbGl6ZVRhZ3MoWydHaWZ0JywgJ1NBTEUnLCAnZ2lmdCcsICdzYWxlJ10pLmpvaW4oJywnKTsKaWYgKG9uZSAhPT0gJ3NhbGUnIHx8IHR3byAhPT0gJ2dpZnQsc2FsZScpIHsgY29uc29sZS5lcnJvcignQUMtMSBkb2VzIG5vdCBob2xkOicsIG9uZSwgJy8nLCB0d28pOyBwcm9jZXNzLmV4aXQoMSk7IH0KIgo= | base64 -d > /tmp/pitwall-check.sh; (cd /app && timeout 120 bash /tmp/pitwall-check.sh) >/dev/null 2>&1; printf '%s\t%s\n' 'ac1_merged' "$?"
