@@ -50,7 +50,7 @@ const PHASES = [
   { k: 'F4', slug: '4-return', name: '返す' },
 ];
 const skillName = (p) => `fix-phase-${p.slug}`;
-const STATE = 'いまの工程は推測で決めない。リポジトリ直下の `.fix-state.md`（無ければ作る）に書いた工程と、成果物の有無（指摘ごとの仕分け表があるか、落ちた検査を変更後に再実行した記録があるか、対応表を書いたか、など）で決める。工程に入るときと、会話が圧縮された後には、その工程の手順を必ず読み直し、`.fix-state.md` に「いまの工程・読んだ手順・次に出る条件」を書く。`.fix-state.md` は **Write / Edit ツールで書く**（shell のリダイレクトや heredoc では書かない）。`.fix-state.md` は commit しない: commit するファイルは `git add <ファイル名>` で名前を挙げて選び（`git add -A` / `git add .` は使わない）、`.gitignore` や `.git/` の下（`.git/info/exclude` など）は触らない。';
+const STATE = 'いまの工程は推測で決めない。作業ファイルの置き場 `.work/`（案件アダプタに置き場があればそこ。無ければ作る。commit しない）の `fix-state.md`に書いた工程と、成果物の有無（指摘ごとの仕分け表があるか、落ちた検査を変更後に再実行した記録があるか、対応表を書いたか、など）で決める。工程に入るときと、会話が圧縮された後には、その工程の手順を必ず読み直し、`.work/fix-state.md` に「いまの工程・読んだ手順・次に出る条件」を書く。`.work/fix-state.md` は **Write / Edit ツールで書く**（shell のリダイレクトや heredoc では書かない）。`.work/fix-state.md` は commit しない: commit するファイルは `git add <ファイル名>` で名前を挙げて選び（`git add -A` / `git add .` は使わない）、`.gitignore` や `.git/` の下（`.git/info/exclude` など）は触らない。';
 const CALL = '工程の手順は、工程ごとのスキル（`fix-phase-0-intake` など、一覧の番号と対応）を Skill ツールで名前を指定して呼んで読む。';
 // D1: the sentence that makes the core call the intake phase before touching anything (the Dev
 // default's D1, EXP-26). The range limit and the routing decision live in F0.
@@ -79,14 +79,14 @@ export function build(d) {
   const common = (p) => fm(skillName(p), `fix の工程 ${p.k}（${p.name}）の手順。fix スキルの指示で呼ぶ。`, 'user-invocable: false\n');
   // F0 is new (design 30 §4 row); F1-F4 are 11 §4.7's steps, with the design-30 additions.
   const row30 = (k) => tableRows(d.phases30).find((r) => new RegExp(`^\\|\\s*\\*\\*${k}\\b|^\\|\\s*${k}\\b`).test(r)) ?? '';
-  files[`skills/${skillName(PHASES[0])}/SKILL.md`] = `${common(PHASES[0])}### F0 受け付け\n\n**目的**: 差し戻しを拾い、HEAD を固定し、指摘を全部開いて、1 件ずつ 直す / 退ける / 回す を決める。回すものは編集しない。\n\n| # | 工程 | ひとことで | 11 §4.7 との関係 | B |\n|---|---|---|---|---|\n${row30('F0')}\n\n- **受ける上限**: 核の「受ける上限」の 4 条件（具体性・局所性・領域・種類）を指摘ごとに当てる。1 つでも外れたら「回す」（宛先は付表 3a）\n- **成果物**: 指摘ごとの仕分け表（id / 直す・退ける・回す / 理由 1 行）。\`.fix-state.md\` に書く\n- **典型的な失敗**: 指摘を読まずに直し始める / 方針の指摘を自分で直す / 2 周目の同じ指摘を 3 周目に進める\n`;
+  files[`skills/${skillName(PHASES[0])}/SKILL.md`] = `${common(PHASES[0])}### F0 受け付け\n\n**目的**: 差し戻しを拾い、HEAD を固定し、指摘を全部開いて、1 件ずつ 直す / 退ける / 回す を決める。回すものは編集しない。\n\n| # | 工程 | ひとことで | 11 §4.7 との関係 | B |\n|---|---|---|---|---|\n${row30('F0')}\n\n- **受ける上限**: 核の「受ける上限」の 4 条件（具体性・局所性・領域・種類）を指摘ごとに当てる。1 つでも外れたら「回す」（宛先は付表 3a）\n- **成果物**: 指摘ごとの仕分け表（id / 直す・退ける・回す / 理由 1 行）。\`.work/fix-state.md\` に書く\n- **典型的な失敗**: 指摘を読まずに直し始める / 方針の指摘を自分で直す / 2 周目の同じ指摘を 3 周目に進める\n`;
   for (const [i, p] of PHASES.slice(1).entries()) {
     const extra = { F1: d.unknown, F2: d.thinking, F3: d.depth, F4: d.conflict }[p.k] ?? [];
     const body = [`### ${p.k} ${p.name}`, `| # | 工程 | ひとことで | 11 §4.7 との関係 | B |\n|---|---|---|---|---|\n${row30(p.k)}`, `#### 手順（設計書 11 §4.7 の ${p.k}）\n\n${d.stepHeader.join('\n')}\n${d.byPhase[p.k].join('\n')}`, extra.length ? `#### 考え方\n\n${extra.join('\n')}` : ''].filter(Boolean).join('\n\n');
     files[`skills/${skillName(p)}/SKILL.md`] = common(p) + body + '\n';
     void i;
   }
-  files['README.md'] = `# fix-skill-default — 既定の fix スキル（M-skill 型）\n\n設計書 \`docs/planning/30-fix-role-design.md\`（初版、オーナー承認 2026-11-06）と、それが再利用する Dev 設計書 \`11-dev-role-design.md\` §4.7「改修」を、Dev / QM の既定と同じ構造で Claude Code のスキルにしたもの。\n\n| パス | 中身 |\n|---|---|\n| \`skills/fix/SKILL.md\` | 核。受ける上限（4 条件）・原則 Z1〜Z9・宛先の表・工程の一覧 F0〜F4・出る条件。状態ファイル \`.fix-state.md\`。最初の編集の前に F0 を呼ぶ 1 文（Dev の D1 と同型） |\n| \`skills/fix-phase-<n>-<name>/SKILL.md\` | 工程 F0〜F4 の手順。F0 は設計書 30 の新設、F1〜F4 は 11 §4.7 の手順表 1〜12 を工程ごとに分けたもの。\`user-invocable: false\` |\n\n## 作り直し方\n\n\`\`\`\nnode experiments/fix/build-fix-skills.mjs            # skills/ を作り直す\nnode experiments/fix/build-fix-skills.mjs --check    # 設計書の全内容行がスキルに入っていることを確かめる\n\`\`\`\n`;
+  files['README.md'] = `# fix-skill-default — 既定の fix スキル（M-skill 型）\n\n設計書 \`docs/planning/30-fix-role-design.md\`（初版、オーナー承認 2026-11-06）と、それが再利用する Dev 設計書 \`11-dev-role-design.md\` §4.7「改修」を、Dev / QM の既定と同じ構造で Claude Code のスキルにしたもの。\n\n| パス | 中身 |\n|---|---|\n| \`skills/fix/SKILL.md\` | 核。受ける上限（4 条件）・原則 Z1〜Z9・宛先の表・工程の一覧 F0〜F4・出る条件。状態ファイル \`.work/fix-state.md\`。最初の編集の前に F0 を呼ぶ 1 文（Dev の D1 と同型） |\n| \`skills/fix-phase-<n>-<name>/SKILL.md\` | 工程 F0〜F4 の手順。F0 は設計書 30 の新設、F1〜F4 は 11 §4.7 の手順表 1〜12 を工程ごとに分けたもの。\`user-invocable: false\` |\n\n## 作り直し方\n\n\`\`\`\nnode experiments/fix/build-fix-skills.mjs            # skills/ を作り直す\nnode experiments/fix/build-fix-skills.mjs --check    # 設計書の全内容行がスキルに入っていることを確かめる\n\`\`\`\n`;
   return files;
 }
 
