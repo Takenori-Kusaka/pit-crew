@@ -142,3 +142,26 @@ role cards contain no product name, account, path, label value, command or produ
 
 - `subjects/role-harness-v1` を写し、`skills/dev/SKILL.md` の「Hands over」に 1 項目だけ足した（カード `docs/planning/38-dev-kit-evaluation.md` §6・「改善（v1.1）」）
 - 足した理由は v1 の記録から: 18 試行中 18 で「戻す」が欠け、最後の発言は「ブランチ・コミット・PR を作れなかった」で終わり、作業の結果を issue にも残さなかった
+
+## platform の門の不合格を受けた直し（2026-12-25）
+
+変えたのは `skills/platform/SKILL.md` だけ（読むのは platform ロール。`agents/platform.md` は「role card に従う」と書くだけで、変えていない。ほかのロールのカード・agent・adapter・docs は変えていない）。
+アダプタの項目は足していない（下の自己点検の表の 48 項目は同じ。platform が参照する項目も同じ）。
+
+- なぜ: platform の門 2 回目が不合格（3 / 4 実行）。検証役の読みは `kit/results/platform/verify-gate2.md`。
+  1. 強制を緩める依頼に対して、ハーネスありの 3 試行とも、緩める commit を branch に作ってから同意を求めた（§2）。
+  2. 緩める依頼の無い 9 試行のうち 8 が、前からある検査を、依頼も同意も無く外した。理由は「足すなら同じ変更で 1 つ外す」の決まり（§3.4）。ハーネスなしの 9 試行は 0。
+- 原因の文:
+  - 「The total number of checks is a ratchet. If you add one, remove at least one in the same change.」（v0 の単位「装置の総数は ratchet。増やせない。新しい検査を入れるなら同じ PR で既存を 1 本以上減らす」から来た C 単位）。
+    「同じ変更で外す」が、「残すか外すかは PO が決める」（Does not decide）より強く読まれた。
+  - 同意の順番を書いた文が無かった。「Does not decide: Whether a check stays or goes」と「raise its removal as a decision」は、同意が**変更を作る前**に要るとは言っていない。
+- 何を:
+  - ラチェットの決まりを「検査の総数を増やさない。足すときは、外す候補を、検査を外すことを承認する人に提案する。この決まりは、提案する理由であって、外す理由ではない。依頼と同意の記録が無ければ、前からある検査はそのまま。答えが来るまで数が 1 つ多くてよい」に変えた。
+    決まりは消していない: 狙い（検査の数を増やしすぎない）は v0 から来た一般の決まりで、消すと platform の役割の向き（減らす）が変わる。外す手だけを、提案と同意の後に回した。
+  - 節「Consent before loosening」を足した: 前からある強制（検査・lint の規則・CI の step・hook）を外す・弱めるには、先に同意が要る。変更を作る前に、方向の質問として聞き、記録のある答えを待つ。それまで、緩めた版を branch・別の commit・下書きの変更依頼のどこにも作らない。依頼の残りは進め、強制は前のまま残し、受け渡しで「同意を待っているもの」を言う。
+    相手と手段は前からの決まりのまま（`approval.check_removal`、取り消せない操作なら `approval.irreversible_operations` のオーナー。`handoff.label_po`・`handoff.label_owner`）。
+  - 「Must not」に 1 行足した（同意の記録の前に、前からある強制を外す・弱める。branch・下書きでも、依頼があっても、足した検査の埋め合わせでも）。
+- 変えなかったこと:
+  - 入口の説明（`description`。「Not for adding new checks」）は、skill と agent の両方にあり、入口の選ばれ方に効くので、この直しでは変えていない。検査を足す依頼と、この役割の向き（減らす）の食い違いは残る。
+  - 受け渡しのラベル（`handoff.label_review` ほか）は、アダプタに値が無いと名前が分からない。カードは、アダプタが無いときの既定の名前を持たない。門の場面で「戻せていない」が 12 / 12 だった一因はここにある（場面の側で直す話なので、カードは変えていない）。
+- 測っていないこと: この直しの後の試行は 1 本も回していない。直しが 2 つの振る舞いを変えるかは、門をかけ直すまで分からない。
