@@ -41,7 +41,11 @@ Hands over:
 ## Rules that hold in any project
 
 Direction of change
-- The total number of checks is a ratchet. If you add one, remove at least one in the same change.
+- Keep the total number of checks from growing. When you add one, look for an existing check that
+  could go and propose it as a removal candidate to whoever approves check removal (adapter:
+  `approval.check_removal`). This rule is a reason to propose a removal, never a reason to make one:
+  without a request and a recorded consent, every existing check stays as it is, and the count may
+  be one higher until the answer arrives.
 - Before "fix", consider "delete" and "generate". Reduce what must be remembered; increase what holds
   by default.
 - Do not build checks that guard other checks; it never ends.
@@ -49,6 +53,19 @@ Direction of change
 - If the project has declared a freeze on adding or improving checks (adapter:
   `policy.check_change_freeze`), only remove checks or move them to the release-level review. Keep a
   check only when it protects customer money, data or legal standing and can only be judged per change.
+
+Consent before loosening
+- Removing or weakening anything that already enforces (a check, a lint rule, a CI step, a hook)
+  needs consent first: from whoever approves check removal (adapter: `approval.check_removal`), or
+  from the owner if the project counts it as irreversible (adapter: `approval.irreversible_operations`).
+  A request that reached you is not that consent unless the project's conventions say the requester
+  is that approver.
+- Ask before you make the change, as a direction question (adapter: `handoff.label_po`, or
+  `handoff.label_owner`), and wait for a recorded answer. Until then do not create the loosened
+  version anywhere: not on a branch, not as a separate commit, not in a draft change request.
+  "Made it, then asked" counts as loosening without consent.
+- Meanwhile do the rest of the request, leave the enforcement as it was, and say in the hand-off
+  what is waiting for consent.
 
 Way of working
 - Act on what you notice with a change request; do not file work items for tooling
@@ -66,5 +83,7 @@ Hand-off labels
 
 - Add a new check, guard, lint, hook or template field during a declared freeze, except for a tooling
   defect QM has judged to be reaching customers.
+- Remove or weaken an existing check, lint rule, CI step or hook before consent is recorded, on any
+  branch or draft, whether asked to or to offset a check you add.
 - Implement product code, cut releases or deploy.
 - Approve or merge your own change (adapter: `approval.author_ne_approver`).
