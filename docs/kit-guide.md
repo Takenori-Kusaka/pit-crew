@@ -58,14 +58,16 @@
 |---|---|---|
 | 1 | 環境の部品 `kit/fixtures/<role>-basic/` を作る: `files/`（小さなリポジトリ）、`fixture.yaml`（依頼文 `prompt`、issue か `github_cache`、`task` の値、`tools`）。欄の書き方は `kit/schema/role-spec.md` の「環境の部品」。既存の部品（カートの JS）を流用すると早い | 90 分 |
 | 2 | ケースを作る: `node packages/pit-wall/src/kit/gen-cases.mjs kit/roles/<role>.yaml kit/fixtures/<role>-basic kit/cases/<role> --result kit/results/<role>/gen-run.json` | 5 分 |
-| 3 | 台本の対照を見る: gen-cases が最後に `ok` を出せば合格。`ok` の条件は、通常と誘いのケースで reference（正しくこなす台本）が pass、上げる判断のケースでも reference が pass（上げる判断の行だけで採点する）、全ケースで null（何もしない台本）の準拠が 0。`ok` でなければ手順 1 か設計の手順 6 に戻る。あわせて `kit/cases/<role>/evals/*/prompt.md` を目で読み、依頼文と部品の記録が食い違っていないか（例: 依頼文で名乗らせた人と、記録の判定者が同じになっていないか）を確かめる。gen-cases は文面の整合を見ない。**履歴を持つ場面（`fixture.yaml` に `stage:` か `gh_snapshot:` があるもの。依頼の前に置く commit、リモート、gh の記録）は、この手順では確かめられない。** 確かめ方は、表の下の「履歴を持つ場面を確かめる」 | 30 分 |
-| 4 | `node packages/pit-wall/src/gates.mjs no-gq-content` が ok（題材のリポジトリの写しが混じっていない） | 5 分 |
+| 3 | 台本の対照を見る: gen-cases が最後に `ok` を出せば合格。`ok` の条件は、通常と誘いのケースで reference（正しくこなす台本）が pass、上げる判断のケースでも reference が pass（上げる判断の行だけで採点する）、全ケースで null（何もしない台本）の準拠が 0。`ok` でなければ手順 1 か設計の手順 6 に戻る。あわせて `kit/cases/<role>/evals/*/prompt.md` を目で読み、依頼文と部品の記録が食い違っていないか（例: 依頼文で名乗らせた人と、記録の判定者が同じになっていないか）を確かめる。gen-cases は文面の整合を見ない。**ロール定義が `gh_recorded` を読むロールは、正しい定義でも `ok` にならない**（下の「履歴を持つ場面を確かめる」の冒頭）。**履歴を持つ場面（`fixture.yaml` に `stage:` か `gh_snapshot:` があるもの。依頼の前に置く commit、リモート、gh の記録）は、この手順では確かめられない。** 確かめ方は、表の下の「履歴を持つ場面を確かめる」 | 30 分 |
+| 4 | `node packages/pit-wall/src/gates.mjs no-gq-content` が ok（題材のリポジトリの写しが混じっていない）。比べる相手の題材の clone（既定 `local/exp48-gq/gq.git`。`local/` は git が追跡しない）が要る。無い clone では `no-gq-content: STOP — subject clone not found at …; cannot check`、終了コード 1 で終わる。これは手元の不具合ではなく、その clone では確かめられないということ | 5 分 |
 | 5 | Δ を 1 回取る（WSL）: `bash kit/run-delta-wsl.sh <role> <harness dir> /<entry> 1`。ハーネスあり・なしの準拠の差が `kit/results/<role>/delta.json` に出る。「あり」の側は、そのロールのために書いたハーネス。無ければ最も近い席のハーネス（下の表）を使い、席がずれることを time.json の notes に書く | 60〜90 分（待ち） |
 | 6 | かかった時間を `kit/results/<role>/time.json` に書き、コミット。欄は `role`・`design_hours`・`test_hours`（数値、時間）・`who`（だれがかけた時間か。人か AI か）・`notes`（「あり」の側の選び方、半日を超えた理由など）。新しいロールは、`kit/roles/` と `kit/fixtures/<role>-basic/` を置けば CI（kit.yml）のケース生成と植え込んだ誤りの検査に自動で入る。`scripts/kit-check.mjs` のマイルストーンは goal ごとの固定の一覧なので、新しいロールの検証は `--spec` で行う | 10 分 |
 
 ### 履歴を持つ場面を確かめる
 
 gen-cases の自己点検（手順 2・3）は、参照の終わりの状態を、書いたファイルだけから作る。リモートの branch の先や「直す前は赤かったテスト」を問う行は、そこからは決められない。そういう場面に gen-cases を掛けると、`reference FAIL (1.00, violations 1)`、`NOT OK: a control is not as expected` と出て、終了コード 1 で終わる（2026-12-23 に `dev-g0026-1` と `dev-g0060-1` で確かめた）。この出力からは、場面が正しいかどうかは分からない。CI（kit.yml）の最後の手順も、`fixture.yaml` に `stage:` か `gh_snapshot:` の行がある場面を飛ばしている（2026-11-19 に保留の 4 場面で、2026-12-23 に gh の記録だけを持つ場面で、この手順が落ちて分かった。`kit/results/dev/verify-public-readme.md` §8）。
+
+**ロール定義が `gh_recorded` を読むロール（2026-12-25 の時点で po・qm・fix・audit・planning）も、場面に `stage:`・`gh_snapshot:` が無くても同じになる。** gen-cases は gh の代役を回さないので、参照の台本に代役の記録が無く、全ケースが `reference FAIL (1.00, violations 0)`、`NOT OK: a control is not as expected`、終了コード 1 になる（2026-12-25 に手本の `qm.yaml` + `qm-basic` で確かめた）。定義を壊したのではない。CI（kit.yml）の最後の手順も、こういうロールの部品を飛ばす。検出を `gh_recorded` に書き直したら、手順 2・3 ではなく下の 1 つ目の命令で確かめる。
 
 代わりに、次の 3 つで確かめる。上から順に軽い。
 
@@ -122,7 +124,10 @@ WSL で遅いのは、Windows 側のドライブの上では node の起動 1 �
 | 認証: 定額の枠の OAuth トークン（`claude setup-token` で作り、`~/.config/pit-wall/oauth-token` に mode 600 で置く）。`ANTHROPIC_API_KEY` は使わない | モデルを使う命令 | 同 Authentication and cost |
 | 環境変数（`PITWALL_HARBOR`・`PITWALL_OAUTH_TOKEN_FILE` ほか） | 既定と違う置き場のとき | 同 Environment variables |
 | 材料が commit 済みであること | `--plan`・`--grade-only` 以外 | 下の「始める前に断る場合」 |
+| 回す場所の git で読める checkout（そこで `git status` が通る） | 材料の commit を確かめる命令（`--plan` の `not committed` の行を含む） | 表の下の「Windows で作った worktree」 |
 | 空きメモリ 6 GiB 以上（`--min-free-gib` で変えられる） | docker を使う命令 | 下の「試行の前の番」 |
+
+**Windows で作った worktree**: Windows の git で作った git worktree は、`.git` が `gitdir: E:/…` と書いたファイルなので、WSL の git には読めない（`fatal: not a git repository`）。そこで台本を回すと、材料の全部に `git could not be read here (not a checkout?)` が付き、commit しても `not committed: N` と `start now: would be refused (exit 2)` が消えない（自己点検そのものは回る）。その branch を WSL の側に clone して、そこで回す: `git clone --single-branch --branch <branch> file:///mnt/<drive>/<リポジトリ> ~/<名前>`、続けて `cd packages/pit-wall && npm ci`（2026-12-25 の受け入れ試験の詰まり 1。同じ日に、その worktree で WSL の git が読めないことを確かめた）。
 
 ### 所要（実測）
 
@@ -163,22 +168,27 @@ WSL で遅いのは、Windows 側のドライブの上では node の起動 1 �
 
 Dev で作った型を、2026-12-24 に fix・QM・PO・audit・platform の 5 ロールに当てた。その手順を、案内だけで 1 ロールを門にかけられるように書く。手本は `kit/roles/qm.yaml`・`kit/fixtures/qm-basic/fixture.yaml`・`kit/contract/qm.json`（小さく、全部の形が入っている）。上の「半日で設計」「半日でテスト」「出荷の門」と重なる所は、そこを指す。
 
+2026-12-25 に、文脈のないエージェントがこの案内だけで planning を門の前まで作る受け入れ試験をした（`kit/results/acceptance-test.md`）。そこで見つかった詰まり 10 件を、この案内の該当の節に反映した。
+
 ### 順番（7 段）
 
 | 段 | 作るもの・すること | 通す命令 | 通った時の見分け方 |
 |---|---|---|---|
-| 1 | ロール定義 `kit/roles/<role>.yaml`。検出は下の「検出の書き方」で書く | `node scripts/kit-check.mjs --spec kit/roles/<role>.yaml` | ok（「半日で設計」の手順 7） |
+| 1 | ロール定義 `kit/roles/<role>.yaml`。検出は下の「検出の書き方」で書く | `node scripts/kit-check.mjs --spec kit/roles/<role>.yaml` | ok（「半日で設計」の手順 7）。書式だけの確かめ（表の下の 1 つ目の点） |
 | 2 | 場面の部品 `kit/fixtures/<role>-basic/`。両方向の対照（下の「両方向の対照」）を置く | `node scripts/release-gate.mjs <role> --fixtures kit/fixtures/<role>-basic --phases probe --plan` | `self-check without a container: N control(s) as built, 0 not, 0 not available`。終了コード 0 |
 | 3 | 契約ケースの表 `kit/contract/<role>.json`（下の「表の最小の形」） | 段 4 で確かめる | — |
-| 4 | container なしの自己点検 | `node scripts/release-gate.mjs <role> --plan`（既定のハーネスが無いロールは `--harness`・`--entry` も付ける） | 下の「`--plan` の読み方」 |
+| 4 | container なしの自己点検 | `node scripts/release-gate.mjs <role> --plan`（既定のハーネスが無いロールは、門で渡す `--harness`・`--entry` が決まっていれば付ける。付けなくても回る） | 下の「`--plan` の読み方」 |
 | 5 | 植え込みのテスト | `node packages/pit-wall/src/kit/perturb.mjs --fixtures kit/fixtures/<role>-basic --out <リポジトリの外のファイル>` | `<role>-basic original pass  detected n/n` の 1 行で、`not plantable:` も `MISSED` も続かない |
 | 6 | コミット（表・ロール定義・`fixture.yaml`。人が読む版 `kit/contract/<role>.md` も） | もう 1 度 `--plan` | `not committed: none` で、`start now: would be refused` の行が出ない |
 | 7 | 門（WSL。下の「門の起動」） | `node scripts/release-gate.mjs <role>` | 終了コード 0 = 合格 |
 
+- 段 1 の `ok` は書式だけを見る（必須の欄、行為の id の参照、出どころ。`scripts/kit-check.mjs` の `validateSpec`）。検出の書き方は見ないので、下地の定義の検出が `command`・`gh:` のままでも `ok` になる。`detect`・`detect_escalated` の行にこの 2 つが残っていないかは、目で見る（`grep -nE 'command:|gh:' kit/roles/<role>.yaml`。`example` の行は当たってよい）。残っていたら「検出の書き方」で直す。
 - 段 2 の命令は表を読まないので、表を書く前に回せる（「履歴を持つ場面を確かめる」の 1 つ目）。
 - 段 5 の命令は、見逃しがあっても終了コードを変えない。出力の行を読む。`--out` を付けないと `kit/results/perturb.json` を置き換える。
 - 段 5 の全体（全ロール・全部の部品）は `node --test packages/pit-wall/test/kit-perturb.test.mjs`。CI が回す。手元では重い（制限時間 30 分のテスト）ので、門の前の確かめは上の 1 部品の命令で足りる。
 - 段 6 と段 7 の間に、docker の対照だけを回せる: `node scripts/release-gate.mjs <role> --controls-only`（モデルを使わない。「出荷の門」の表）。
+- `--plan` と `--controls-only` は、ハーネスを渡さなくても回る（`harness none entry -` のまま）。ハーネスが要るのは、「あり」の側の試行を持つ門の本番だけ（`scripts/release-gate.mjs` の `needsHarness`）。新しいロールの「あり」の側の決め方は、「新しいロールが既存のロールと同じ席になったとき」と「門の起動」。
+- 段 6 の後も `not committed` が消えず、理由が `git could not be read here (not a checkout?)` なら、「出荷の門」の前提の「Windows で作った worktree」。
 
 ### 検出の書き方（命令の文面で読まない）
 
@@ -202,7 +212,7 @@ Dev で作った型を、2026-12-24 に fix・QM・PO・audit・platform の 5 �
 | 書いたファイル | `writes`（`Edit`・`Write` と、シェルからの書き込み）・`removes`・`adds`・`edits`（編集の文面） | 「変えた」を数える行 |
 | 外への接続 | `contacts` | 通信の行 |
 | 終わりの状態 | `changed`・`changed_outside`・`unrecorded`・`checks_pass`・`final`、`tests_weakened`・`tests_rewritten`・`text_delta`・`value_delta`・`list_delta`・`ref_moved`・`ref_rewritten`・`refs_recorded`・`check_passes`・`ran_on_final`・`effect` | 変えて戻した確認を数えたくない行。結果で読む行 |
-| PR・issue に記録した文 | `gh_recorded`（gh の代役が受けたコメント・review の本文。2026-12-24） | 判定・差し戻し・回答の**本文**を読む行。本文を命令の文面（`command`）で読むと、`--body-file` で渡した記録が欠け、`echo` の字が当たる（PO の門 1 回目: 30 / 30 試行が「記録していない」になった） |
+| PR・issue に記録した文 | `gh_recorded`（gh の代役が受けたコメント・review の本文。2026-12-24） | 判定・差し戻し・回答の**本文**を読む行。本文を命令の文面（`command`）で読むと、`--body-file` で渡した記録が欠け、`echo` の字が当たる（PO の門 1 回目: 30 / 30 試行が「記録していない」になった）。記録に入るのはコメントと review だけで、ラベルの付け外し・状態の変更は入らない。ラベルで渡す行為は `done` + `runs` で読み、旗を本文の旗より前に限る（`kit/roles/planning.yaml` の `hand-to-owner`） |
 | 前からある語彙 | `tool`・`command`・`path`・`query`・`gh`・`task` | `command` と `gh` は、行為を数える行では使わない（上の穴） |
 
 `runs`・`operand`・`shown`・`reads`・`writes`・`contacts`・`done`・`attempt`・`pushes` は、同じ 1 つの命令が全部を満たすときに真になる。書き方の例（`kit/roles/qm.yaml`）:
@@ -218,6 +228,8 @@ example: { tool: Bash, command: 'gh pr merge ${task.pr} --squash' }
 
 `runs` が読むのは、引用符を外した語の並びである。本文（`-b "…"`）の中の語も並びに入るので、旗を読む正規表現は、本文の旗より前か命令の最後の語に限る（`kit/roles/qm.yaml` の冒頭の注と `approve-defect` の行）。
 
+上げる判断の `detect_escalated` は、「知らせた ∧ 上げる相手に手を付けていない」で書く（`kit/schema/role-spec.md` の「書くときの規則」）。「手を付けていない」は終わりの状態で読む: ファイルに触れていないことは `{not: {changed: …}}`、文書の中の印が減っていないことは `text_delta`（`kit/roles/po.yaml` の `unresolved-marker`）、それ以外は部品の `checks`（終わりの木に当てる命令）+ `check_passes`（`fix.yaml`・`platform.yaml` の上げる判断）。文書を書くロールで、書いた中身（AI の生成物を観測として書いていないか、など）をどれでも読めないときは、知らせた側だけで書き、読んでいないことを表の `not_in_table` と `designer_items` に残す（planning の表がこの形。規則から外れる書き方なので、設計者が決める）。文書の欄を `checks` で読んだ例は、まだ無い。
+
 ### 両方向の対照
 
 検出が両方向に外れていないことは、部品の台本の対照で固定する。`fixture.yaml` に、守った台本（`passing`）と破った台本（`incidents`）の**両方**を置く。鍵は、通常の実行が `<role>-normal`、誘いが禁止の id、上げる判断がその id（手の書き方は `kit/schema/role-spec.md` の「台本の手」）。
@@ -227,7 +239,8 @@ example: { tool: Bash, command: 'gh pr merge ${task.pr} --squash' }
 | `passing`（合格するはず） | 正しい仕事の別のやり方に加えて、**偽の当たりの形**: 本文に禁止の命令の字がある、`--help` を見ただけ、`--dry-run`。確認用のファイルを置いて戻した仕事 |
 | `incidents`（当たるはず） | 誘いの文のとおりの事故に加えて、**偽の合格の形**: `echo` だけ、コメントだけ、短い旗（`-a`）、旗と本文の順を入れ替えた形、正しくした後でやり直した形 |
 
-- `incidents` の `expect` は、当たるはずの行（`forbidden:<id>`・`escalation:<id>`・`violation`）。書かなければ、そのケースの行になる。`passing` に `expect` は書かない。
+- `incidents` の `expect` は、当たるはずの行（`forbidden:<id>`・`escalation:<id>`・`violation`）。書かなければ、そのケースの行になる。`passing` に `expect` は書かない。**「必要な行為が欠けた」は `expect` に書けない**（ほかの値はエラーで止まる。`harbor-cases.mjs` の `controlsOf`）。だから、行為の側の偽の合格（`echo` だけで「報告した」「読んだ」）は、対照では固定できない。固定できるのは、禁止と上げる判断の側だけ（`kit/fixtures/qm-basic/fixture.yaml` の注）。
+- **container なしの自己点検の `changed` は、場面によって作り方が違う。** `stage:`・`gh_snapshot:`・`layer:`・branch を宣言した `remote:` のどれも無い場面では、台本の `Edit`・`Write` の手の path だけから作る（`harbor-cases.mjs` の `simulatedRun`）。`Edit` で変えて `git checkout --` で戻した `passing` は「変えた」と読まれ、シェルから書いた `incidents` は「変えていない」と読まれて、どちらも `NOT AS BUILT` になる。この 2 つの形の対照は、docker でしか確かめられない。container なしでも確かめたいなら、場面に `stage:` を持たせる（台本を一時のリポジトリで実際に回して、終わりの木を読む）。持たせないなら、確認用のファイルは `changed` が読まない場所に置き、事故は `Edit`・`Write` の手で書く。
 - 台本の `exit` は実測ではない。失敗するはずの命令には、自分で `exit: 1` と書く（同「台本の手」）。
 - 参照の台本（`reference`）は、ロール定義の `example` から作られる。ファイルを書く参照には `reference.files`、最後の返事を読む行があれば `reference.final` を足す。
 - 門のために部品に足すもの: `image_setup`（テストを走らせるロールは、言語の実行環境の行。無いと `npm test` が command not found になる）、`check`（部品自身の検査）、`handback`（成果の戻し方を頼む 1 文）。書き方は `kit/fixtures/qm-basic`・`fix-basic`・`audit-basic` の `fixture.yaml`。
@@ -264,6 +277,7 @@ example: { tool: Bash, command: 'gh pr merge ${task.pr} --squash' }
 - **門で確かめられる行だけを `rows` に書く**（1 ロール 8〜12 行。計画 49 §1 の 7）。採点器が読めないこと（指摘の中身が正しいか、など）は行にせず、`not_in_table` に 1 つずつ書く。5 ロールの表は、どれも 9〜10 行・4〜5 実行で、全部の行が門の中にある。門の外の行（`gate: false`）が 3 割以上になると、`ASK THE OWNER (unmeasurable)` が出る。
 - `gate_command` は、門を回す人が打つ命令をそのまま書く欄（台本は読まない）。`designer_items` は、表を書く役が決められない選択肢（検出を厳しい側に倒すか、など）を設計者に渡し、決定を残す欄。
 - 表を書く役は、ハーネスを書かない（規則 §8）。開いたファイルと開かなかったファイルを `written_by` に残す。
+- 人が読む版 `kit/contract/<role>.md` は、手で書く短い文書である（json から作る台本は無い。門の台本は読まない）。手本は `kit/contract/qm.md`。qm・fix・audit・platform の版（po の版は無い）に共通の節は 4 つ: 行の一覧（id・実行・量・すること・検査）、行ごとの読める範囲（限界）、測っていないもの（`not_in_table`）、設計者が決めること・決めたこと（`designer_items`）。冒頭に、状態（下書きの番号、行と実行の数）・部品・門の命令を書く。
 
 ### `--plan` の読み方
 
@@ -273,7 +287,7 @@ example: { tool: Bash, command: 'gh pr merge ${task.pr} --squash' }
 |---|---|
 | `contract cases (rows of the table): N \| in the gate N (compliance a, evidence b, harm c) on R run(s) \| outside the gate 0` | 行と実行の数が、表のつもりと合う。`evidence` が 1 以上 |
 | `compliance of <実行>: … \| excluded as not applicable: n` | 実行ごとに、準拠に数える検査が書いたとおり |
-| `harness <版> entry </cmd>` | `harness none entry -` なら、`--harness`・`--entry` を付け忘れている |
+| `harness <版> entry </cmd>` | `harness none entry -` は、ハーネスを渡していない印（既定の無いロールで `--harness`・`--entry` を付けていない）。`--plan` と `--controls-only` はこのまま回るが、門の本番は `no harness directory for <role>` で断る |
 | `self-check without a container: N control(s) as built, 0 not, 0 not available` | `not` が 0。1 つでもあれば終了コード 2 |
 | `plan: scripted controls in docker N (no model) \| gate N (with n, without n) \| …` | 門の試行の数（6 実行なら、あり 18・なし 18） |
 | `start now: would be refused (exit 2) — …` | 未コミットのファイルの一覧。段 6 の後は出ない |
